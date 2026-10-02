@@ -41,6 +41,14 @@ import com.myares.olympus.discord.DiscordLinkRequestEvent;
 import com.myares.olympus.discord.DiscordLinks;
 import com.myares.olympus.discord.DiscordStatusRequestEvent;
 import com.myares.olympus.discord.DiscordUnlinkEvent;
+import com.myares.olympus.profile.BlockUserEvent;
+import com.myares.olympus.profile.GetBlockedUsersEvent;
+import com.myares.olympus.profile.ProfilePrefs;
+import com.myares.olympus.profile.RequestMeMenuSettingsEvent;
+import com.myares.olympus.profile.RequestUserProfileEvent;
+import com.myares.olympus.profile.SaveGamePrivacySettingsEvent;
+import com.myares.olympus.profile.UnblockUserEvent;
+import com.myares.olympus.profile.UserBlocks;
 import com.myares.olympus.camera.SaveRoomThumbnailEvent;
 import com.myares.olympus.friends.ConsoleTypingEvent;
 import com.myares.olympus.friends.MarkConsoleReadEvent;
@@ -288,6 +296,8 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         WalkTileMigration.run();
         WiredAccess.migrate();
         DiscordLinks.migrate();
+        ProfilePrefs.migrate();
+        UserBlocks.migrate();
         BattlePassManager.get().trackOnlineUsers();
         installPacketHandlers();
         startWebSocket();
@@ -331,6 +341,12 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, DiscordLinks.DISCORD_LINK_REQUEST, DiscordLinkRequestEvent.class);
             PacketOverrides.replaceHandler(packets, DiscordLinks.DISCORD_UNLINK, DiscordUnlinkEvent.class);
             PacketOverrides.replaceHandler(packets, DiscordLinks.DISCORD_STATUS_REQUEST, DiscordStatusRequestEvent.class);
+            PacketOverrides.replaceHandler(packets, RequestUserProfileEvent.HEADER, RequestUserProfileEvent.class);
+            PacketOverrides.replaceHandler(packets, RequestMeMenuSettingsEvent.HEADER, RequestMeMenuSettingsEvent.class);
+            PacketOverrides.replaceHandler(packets, SaveGamePrivacySettingsEvent.HEADER, SaveGamePrivacySettingsEvent.class);
+            PacketOverrides.replaceHandler(packets, UserBlocks.GET_BLOCKED_USERS, GetBlockedUsersEvent.class);
+            PacketOverrides.replaceHandler(packets, UserBlocks.BLOCK_USER, BlockUserEvent.class);
+            PacketOverrides.replaceHandler(packets, UserBlocks.UNBLOCK_USER, UnblockUserEvent.class);
 
             LOGGER.info("Olympus UI -> packets {}, {} and {}-{} registered, 8 stock handlers replaced.", REQUEST_FRIEND_ROOMS, DELETE_INVENTORY_ITEMS, MentionManager.REQUEST_MENTIONS, MentionManager.DELETE_MENTION);
         } catch (Exception e) {
