@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.myares</groupId>
+    <artifactId>olympus-ui-by-myares</artifactId>
+    <version>1.0.0</version>
+    <packaging>jar</packaging>
+    <name>Olympus UI by MyAres</name>
+    <description>Arcturus Morningstar plugin with the server side of the Olympus UI client extras (friend rooms packet, badge slots, offline looks).</description>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <arcturus.jar>${project.basedir}/../../arcturus/target/Habbo-3.5.5-jar-with-dependencies.jar</arcturus.jar>
+    </properties>
+
+    <dependencies>
+        <!-- Compiled against the emulator build in this repo; never packaged. -->
+        <dependency>
+            <groupId>com.eu.habbo</groupId>
+            <artifactId>Habbo</artifactId>
+            <version>3.5.5</version>
+            <scope>system</scope>
+            <systemPath>${arcturus.jar}</systemPath>
+        </dependency>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <version>4.11</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <finalName>Olympus-UI-by-MyAres-${project.version}</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.8.1</version>
+                <configuration>
+                    <source>1.8</source>
+                    <target>1.8</target>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.5.1</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.5.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.6</version>
+            </plugin>
+        </plugins>
+    </build>
+</project>

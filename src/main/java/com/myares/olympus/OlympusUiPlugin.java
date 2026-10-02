@@ -1,0 +1,357 @@
+package com.myares.olympus;
+
+import com.eu.habbo.Emulator;
+import com.eu.habbo.habbohotel.rooms.Room;
+import com.eu.habbo.habbohotel.rooms.RoomChatMessage;
+import com.eu.habbo.habbohotel.rooms.RoomChatType;
+import com.eu.habbo.habbohotel.users.Habbo;
+import com.eu.habbo.messages.PacketManager;
+import com.eu.habbo.networking.gameserver.GameServer;
+import com.eu.habbo.plugin.EventHandler;
+import com.eu.habbo.plugin.EventListener;
+import com.eu.habbo.plugin.HabboPlugin;
+import com.eu.habbo.plugin.events.emulator.EmulatorConfigUpdatedEvent;
+import com.eu.habbo.plugin.events.emulator.EmulatorLoadedEvent;
+import com.eu.habbo.plugin.events.emulator.EmulatorStartShutdownEvent;
+import com.eu.habbo.plugin.events.furniture.FurnitureBuildheightEvent;
+import com.eu.habbo.plugin.events.furniture.FurnitureMovedEvent;
+import com.eu.habbo.habbohotel.commands.EjectAllCommand;
+import com.eu.habbo.habbohotel.commands.PickallCommand;
+import com.eu.habbo.plugin.events.furniture.FurniturePickedUpEvent;
+import com.eu.habbo.plugin.events.furniture.wired.WiredStackTriggeredEvent;
+import com.eu.habbo.plugin.events.rooms.RoomUnloadedEvent;
+import com.eu.habbo.plugin.events.users.UserCommandEvent;
+import com.eu.habbo.plugin.events.users.UserExecuteCommandEvent;
+import com.eu.habbo.plugin.events.users.HabboAddedToRoomEvent;
+import com.eu.habbo.plugin.events.users.UserDisconnectEvent;
+import com.eu.habbo.plugin.events.users.UserGetIPAddressEvent;
+import com.eu.habbo.plugin.events.users.UserLoginEvent;
+import com.eu.habbo.plugin.events.users.UserRankChangedEvent;
+import com.eu.habbo.plugin.events.users.UserRightsGivenEvent;
+import com.eu.habbo.plugin.events.users.UserRightsTakenEvent;
+import com.eu.habbo.plugin.events.users.UserTalkEvent;
+import com.myares.olympus.badges.UserWearBadgeSlotsEvent;
+import com.myares.olympus.battlepass.BattlePassManager;
+import com.myares.olympus.battlepass.BattlePassMigration;
+import com.myares.olympus.battlepass.ClaimBattlePassTierEvent;
+import com.myares.olympus.battlepass.RequestBattlePassEvent;
+import com.myares.olympus.camera.SaveRoomPictureEvent;
+import com.myares.olympus.commands.AvailableCommandsComposer;
+import com.myares.olympus.discord.DiscordLinkRequestEvent;
+import com.myares.olympus.discord.DiscordLinks;
+import com.myares.olympus.discord.DiscordStatusRequestEvent;
+import com.myares.olympus.discord.DiscordUnlinkEvent;
+import com.myares.olympus.camera.SaveRoomThumbnailEvent;
+import com.myares.olympus.friends.ConsoleTypingEvent;
+import com.myares.olympus.friends.MarkConsoleReadEvent;
+import com.myares.olympus.friends.RequestFriendRoomsEvent;
+import com.myares.olympus.friends.RequestInitFriendsWithLookEvent;
+import com.myares.olympus.friends.SearchUserWithLookEvent;
+import com.myares.olympus.inventory.RequestInventoryItemsDeleteEvent;
+import com.myares.olympus.look.LookColumnMigration;
+import com.myares.olympus.mentions.DeleteMentionEvent;
+import com.myares.olympus.mentions.MarkMentionsReadEvent;
+import com.myares.olympus.mentions.MentionManager;
+import com.myares.olympus.mentions.MentionPermissionMigration;
+import com.myares.olympus.mentions.MentionSchemaMigration;
+import com.myares.olympus.mentions.RequestMentionsEvent;
+import com.myares.olympus.permissions.HandItemPermissionMigration;
+import com.myares.olympus.permissions.HousekeepingPermissionMigration;
+import com.myares.olympus.rarevalues.RareValuesCatalog;
+import com.myares.olympus.rarevalues.RequestRareValuesEvent;
+import com.myares.olympus.rooms.BuildersToolMoveEvent;
+import com.myares.olympus.rooms.RequestRoomSettingsOwnerEvent;
+import com.myares.olympus.rooms.RoomRequestBannedUsersOwnerEvent;
+import com.myares.olympus.rooms.style.BuildersToolRoomStyleEvent;
+import com.myares.olympus.rooms.style.BuildersToolStyleEvent;
+import com.myares.olympus.rooms.style.FurniStyleManager;
+import com.myares.olympus.rooms.style.FurniStyleMigration;
+import com.myares.olympus.rooms.walktile.BuildersToolRoomWalkTileEvent;
+import com.myares.olympus.rooms.walktile.BuildersToolWalkTileEvent;
+import com.myares.olympus.rooms.walktile.WalkTileManager;
+import com.myares.olympus.rooms.walktile.WalkTileMigration;
+import com.myares.olympus.wardrobe.SaveWardrobeUnlimitedEvent;
+import com.myares.olympus.attachments.SaveVoiceMessageEvent;
+import com.myares.olympus.attachments.SendChatGifEvent;
+import com.myares.olympus.websocket.WebSocketServer;
+import com.myares.olympus.wired.WiredAccess;
+import com.myares.olympus.wired.WiredFurniRuntimeStateRequestEvent;
+import com.myares.olympus.wired.WiredMonitor;
+import com.myares.olympus.wired.WiredMonitorRequestEvent;
+import com.myares.olympus.wired.WiredRoomSettingsRequestEvent;
+import com.myares.olympus.wired.WiredRoomSettingsSaveEvent;
+import com.myares.olympus.wired.WiredUserInspectMoveEvent;
+import com.myares.olympus.wired.WiredUserVariablesRequestEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public class OlympusUiPlugin extends HabboPlugin implements EventListener {
+    private static final Logger LOGGER = LoggerFactory.getLogger(OlympusUiPlugin.class);
+
+    public static final int REQUEST_FRIEND_ROOMS = 4910;
+    public static final int FRIEND_ROOMS = 4910;
+
+    /* Nitro's private-chat extras: no emulator implements them, the plugin relays them between friends. */
+    public static final int MARK_CONSOLE_READ = 4085;
+    public static final int CONSOLE_READ_RECEIPT = 4086;
+    public static final int CONSOLE_TYPING = 4087;
+    public static final int FRIEND_TYPING = 4088;
+
+    /* Nitro's AvailableCommandsEvent: no emulator sends it, so the chat popover only knew client-side commands. */
+    public static final int AVAILABLE_COMMANDS = 4050;
+
+    /* Chat bar "+" menu: a Klipy GIF or a recorded voice message spoken as a marker line. */
+    public static final int SEND_CHAT_GIF = 4090;
+    public static final int SAVE_VOICE_MESSAGE = 4091;
+
+    private static final int REQUEST_INIT_FRIENDS = 2781;
+    private static final int SEARCH_USER = 1210;
+    private static final int USER_WEAR_BADGE = 644;
+    private static final int SAVE_WARDROBE = 800;
+    private static final int RENDER_ROOM_THUMBNAIL = 1982;
+    private static final int RENDER_ROOM_PICTURE = 3226;
+    private static final int DELETE_INVENTORY_ITEMS = 10018;
+    private static final int REQUEST_ROOM_SETTINGS = 3129;
+    private static final int REQUEST_ROOM_BANNED_USERS = 2267;
+
+    /* Room.talk runs right after UserTalkEvent on the same thread; by then it has
+       flagged commands, which must not become mentions. */
+    private static final long MENTION_DELAY_MS = 200;
+
+    private WebSocketServer webSocketServer;
+
+    @Override
+    public void onEnable() {
+        Emulator.getPluginManager().registerEvents(this, this);
+
+        // A plugin (re)loaded at runtime never sees EmulatorLoadedEvent.
+        if (Emulator.isReady && !Emulator.isShuttingDown) {
+            install();
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        stopWebSocket();
+    }
+
+    @Override
+    public boolean hasPermission(Habbo habbo, String key) {
+        return false;
+    }
+
+    /* fireEvent invokes handlers on the plugin instance: the Builders Tool hooks are declared here. */
+    @EventHandler
+    public void onFurnitureMoved(FurnitureMovedEvent event) {
+        BuildersToolMoveEvent.onFurnitureMoved(event);
+    }
+
+    @EventHandler
+    public void onFurnitureBuildheight(FurnitureBuildheightEvent event) {
+        BuildersToolMoveEvent.onFurnitureBuildheight(event);
+    }
+
+    /* Fires before the floor items are sent; the renderer parks the styles until the objects exist. */
+    @EventHandler
+    public void onHabboAddedToRoom(HabboAddedToRoomEvent event) {
+        FurniStyleManager.sendRoomStyles(event.habbo, event.room);
+    }
+
+    /* Bulk pick-ups bypass the per-item cancel: clear the walk tiles first, then sweep any leftover. */
+    @EventHandler
+    public void onUserExecuteCommand(UserExecuteCommandEvent event) {
+        if (!(event.command instanceof PickallCommand) && !(event.command instanceof EjectAllCommand)) return;
+
+        Room room = event.habbo.getHabboInfo().getCurrentRoom();
+        if (room != null) WalkTileManager.removeAll(room);
+    }
+
+    @EventHandler
+    public void onUserCommand(UserCommandEvent event) {
+        WalkTileManager.purgeInventory(event.habbo);
+    }
+
+    /* Wired Creator Tools: the only load figure Arcturus exposes is the stack count, enforced as a cap. */
+    @EventHandler
+    public void onWiredStackTriggered(WiredStackTriggeredEvent event) {
+        if (!WiredMonitor.onStackTriggered(event)) event.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onUserRightsGiven(UserRightsGivenEvent event) {
+        if (event.habbo != null) WiredAccess.publish(event.habbo.getHabboInfo().getCurrentRoom());
+    }
+
+    @EventHandler
+    public void onUserRightsTaken(UserRightsTakenEvent event) {
+        if (event.habbo != null) WiredAccess.publish(event.habbo.getHabboInfo().getCurrentRoom());
+    }
+
+    @EventHandler
+    public void onRoomUnloaded(RoomUnloadedEvent event) {
+        WiredAccess.forget(event.room);
+        WiredMonitor.forget(event.room);
+    }
+
+    @EventHandler
+    public void onFurniturePickedUp(FurniturePickedUpEvent event) {
+        FurniStyleManager.delete(event.furniture.getId());
+
+        if (WalkTileManager.isWalkTile(event.furniture)) {
+            event.setCancelled(true);
+            Room room = event.furniture.getRoomId() == 0 ? null
+                    : Emulator.getGameEnvironment().getRoomManager().getRoom(event.furniture.getRoomId());
+            if (room != null) WalkTileManager.remove(room, event.furniture);
+        }
+    }
+
+    /* Plugins are enabled before the GameServer exists, so the packet table
+       can only be touched once the emulator reports itself loaded. */
+    @EventHandler
+    public void onEmulatorLoaded(EmulatorLoadedEvent event) {
+        install();
+    }
+
+    @EventHandler
+    public void onStartShutdown(EmulatorStartShutdownEvent event) {
+        stopWebSocket();
+    }
+
+    @EventHandler
+    public void onConfigUpdated(EmulatorConfigUpdatedEvent event) {
+        if (webSocketServer != null) {
+            webSocketServer.reloadConfig(Emulator.getConfig());
+        }
+    }
+
+    @EventHandler
+    public void onUserTalk(UserTalkEvent event) {
+        if (event.isCancelled() || event.chatType == RoomChatType.WHISPER) return;
+
+        Habbo habbo = event.habbo;
+        RoomChatMessage message = event.chatMessage;
+
+        if (habbo == null || message == null || message.getMessage() == null || message.getMessage().indexOf('@') < 0) return;
+
+        Emulator.getThreading().run(() -> {
+            if (message.isCommand) return;
+
+            MentionManager.get().process(habbo, habbo.getHabboInfo().getCurrentRoom(), message.getMessage());
+        }, MENTION_DELAY_MS);
+    }
+
+    @EventHandler
+    public void onUserLogin(UserLoginEvent event) {
+        if (event.habbo != null && !event.isCancelled()) {
+            BattlePassManager.get().onLogin(event.habbo);
+            sendAvailableCommands(event.habbo);
+        }
+    }
+
+    @EventHandler
+    public void onUserRankChanged(UserRankChangedEvent event) {
+        if (event.habbo != null) {
+            sendAvailableCommands(event.habbo);
+        }
+    }
+
+    private static void sendAvailableCommands(Habbo habbo) {
+        if (habbo.getClient() != null) {
+            habbo.getClient().sendResponse(new AvailableCommandsComposer(habbo));
+        }
+    }
+
+    @EventHandler
+    public void onUserDisconnect(UserDisconnectEvent event) {
+        if (event.habbo != null) {
+            MentionManager.get().forgetPreferences(event.habbo.getHabboInfo().getId());
+            BattlePassManager.get().onDisconnect(event.habbo);
+        }
+    }
+
+    @EventHandler
+    public void onUserGetIp(UserGetIPAddressEvent event) {
+        String ip = event.habbo.getClient().getChannel().attr(WebSocketServer.CLIENT_IP).get();
+        if (ip != null && !ip.isEmpty()) {
+            event.setUpdatedIp(ip);
+        }
+    }
+
+    private void install() {
+        LookColumnMigration.run();
+        HousekeepingPermissionMigration.run();
+        HandItemPermissionMigration.run();
+        MentionSchemaMigration.run();
+        MentionPermissionMigration.run();
+        BattlePassMigration.run();
+        FurniStyleMigration.run();
+        WalkTileMigration.run();
+        WiredAccess.migrate();
+        DiscordLinks.migrate();
+        BattlePassManager.get().trackOnlineUsers();
+        installPacketHandlers();
+        startWebSocket();
+    }
+
+    private void installPacketHandlers() {
+        PacketManager packets = Emulator.getGameServer().getPacketManager();
+
+        try {
+            PacketOverrides.replaceHandler(packets, REQUEST_FRIEND_ROOMS, RequestFriendRoomsEvent.class);
+            PacketOverrides.replaceHandler(packets, REQUEST_INIT_FRIENDS, RequestInitFriendsWithLookEvent.class);
+            PacketOverrides.replaceHandler(packets, SEARCH_USER, SearchUserWithLookEvent.class);
+            PacketOverrides.replaceHandler(packets, USER_WEAR_BADGE, UserWearBadgeSlotsEvent.class);
+            PacketOverrides.replaceHandler(packets, SAVE_WARDROBE, SaveWardrobeUnlimitedEvent.class);
+            PacketOverrides.replaceHandler(packets, RENDER_ROOM_THUMBNAIL, SaveRoomThumbnailEvent.class);
+            PacketOverrides.replaceHandler(packets, RENDER_ROOM_PICTURE, SaveRoomPictureEvent.class);
+            PacketOverrides.replaceHandler(packets, DELETE_INVENTORY_ITEMS, RequestInventoryItemsDeleteEvent.class);
+            PacketOverrides.replaceHandler(packets, REQUEST_ROOM_SETTINGS, RequestRoomSettingsOwnerEvent.class);
+            PacketOverrides.replaceHandler(packets, REQUEST_ROOM_BANNED_USERS, RoomRequestBannedUsersOwnerEvent.class);
+            PacketOverrides.replaceHandler(packets, MentionManager.REQUEST_MENTIONS, RequestMentionsEvent.class);
+            PacketOverrides.replaceHandler(packets, MentionManager.MARK_MENTIONS_READ, MarkMentionsReadEvent.class);
+            PacketOverrides.replaceHandler(packets, MentionManager.DELETE_MENTION, DeleteMentionEvent.class);
+            PacketOverrides.replaceHandler(packets, MARK_CONSOLE_READ, MarkConsoleReadEvent.class);
+            PacketOverrides.replaceHandler(packets, CONSOLE_TYPING, ConsoleTypingEvent.class);
+            PacketOverrides.replaceHandler(packets, BattlePassManager.REQUEST_BATTLE_PASS, RequestBattlePassEvent.class);
+            PacketOverrides.replaceHandler(packets, BattlePassManager.CLAIM_BATTLE_PASS_TIER, ClaimBattlePassTierEvent.class);
+            PacketOverrides.replaceHandler(packets, SEND_CHAT_GIF, SendChatGifEvent.class);
+            PacketOverrides.replaceHandler(packets, SAVE_VOICE_MESSAGE, SaveVoiceMessageEvent.class);
+            PacketOverrides.replaceHandler(packets, BuildersToolMoveEvent.HEADER, BuildersToolMoveEvent.class);
+            PacketOverrides.replaceHandler(packets, FurniStyleManager.BUILDERS_TOOL_STYLE, BuildersToolStyleEvent.class);
+            PacketOverrides.replaceHandler(packets, FurniStyleManager.BUILDERS_TOOL_ROOM_STYLE, BuildersToolRoomStyleEvent.class);
+            PacketOverrides.replaceHandler(packets, WalkTileManager.BUILDERS_TOOL_WALK_TILE, BuildersToolWalkTileEvent.class);
+            PacketOverrides.replaceHandler(packets, WalkTileManager.BUILDERS_TOOL_ROOM_WALK_TILE, BuildersToolRoomWalkTileEvent.class);
+            PacketOverrides.replaceHandler(packets, RareValuesCatalog.REQUEST_RARE_VALUES, RequestRareValuesEvent.class);
+            PacketOverrides.replaceHandler(packets, WiredAccess.WIRED_ROOM_SETTINGS_REQUEST, WiredRoomSettingsRequestEvent.class);
+            PacketOverrides.replaceHandler(packets, WiredAccess.WIRED_ROOM_SETTINGS_SAVE, WiredRoomSettingsSaveEvent.class);
+            PacketOverrides.replaceHandler(packets, WiredMonitor.WIRED_MONITOR_REQUEST, WiredMonitorRequestEvent.class);
+            PacketOverrides.replaceHandler(packets, WiredUserVariablesRequestEvent.WIRED_USER_VARIABLES_REQUEST, WiredUserVariablesRequestEvent.class);
+            PacketOverrides.replaceHandler(packets, WiredUserInspectMoveEvent.WIRED_USER_INSPECT_MOVE, WiredUserInspectMoveEvent.class);
+            PacketOverrides.replaceHandler(packets, WiredFurniRuntimeStateRequestEvent.WIRED_FURNI_RUNTIME_STATE_REQUEST, WiredFurniRuntimeStateRequestEvent.class);
+            PacketOverrides.replaceHandler(packets, DiscordLinks.DISCORD_LINK_REQUEST, DiscordLinkRequestEvent.class);
+            PacketOverrides.replaceHandler(packets, DiscordLinks.DISCORD_UNLINK, DiscordUnlinkEvent.class);
+            PacketOverrides.replaceHandler(packets, DiscordLinks.DISCORD_STATUS_REQUEST, DiscordStatusRequestEvent.class);
+
+            LOGGER.info("Olympus UI -> packets {}, {} and {}-{} registered, 8 stock handlers replaced.", REQUEST_FRIEND_ROOMS, DELETE_INVENTORY_ITEMS, MentionManager.REQUEST_MENTIONS, MentionManager.DELETE_MENTION);
+        } catch (Exception e) {
+            LOGGER.error("Olympus UI -> could not install packet handlers", e);
+        }
+    }
+
+    private void startWebSocket() {
+        stopWebSocket();
+
+        GameServer gameServer = Emulator.getGameServer();
+        WebSocketServer server = new WebSocketServer();
+        if (server.start(Emulator.getConfig(), gameServer.getBossGroup(), gameServer.getWorkerGroup())) {
+            webSocketServer = server;
+        }
+    }
+
+    private void stopWebSocket() {
+        if (webSocketServer != null) {
+            webSocketServer.stop();
+            webSocketServer = null;
+        }
+    }
+}
