@@ -27,6 +27,7 @@ import com.eu.habbo.plugin.events.users.UserCommandEvent;
 import com.eu.habbo.plugin.events.users.UserExecuteCommandEvent;
 import com.eu.habbo.plugin.events.users.HabboAddedToRoomEvent;
 import com.eu.habbo.plugin.events.users.UserDisconnectEvent;
+import com.eu.habbo.plugin.events.users.UserExitRoomEvent;
 import com.eu.habbo.plugin.events.users.UserGetIPAddressEvent;
 import com.eu.habbo.plugin.events.users.UserLoginEvent;
 import com.eu.habbo.plugin.events.users.UserRankChangedEvent;
@@ -35,6 +36,8 @@ import com.eu.habbo.plugin.events.users.UserRightsTakenEvent;
 import com.eu.habbo.plugin.events.users.UserTalkEvent;
 import com.myares.olympus.attachments.SaveVoiceMessageEvent;
 import com.myares.olympus.attachments.SendChatGifEvent;
+import com.myares.olympus.badges.BadgeInfo;
+import com.myares.olympus.badges.GetBadgeInfoEvent;
 import com.myares.olympus.badges.UserWearBadgeSlotsEvent;
 import com.myares.olympus.battlepass.BattlePassManager;
 import com.myares.olympus.battlepass.BattlePassMigration;
@@ -42,6 +45,7 @@ import com.myares.olympus.battlepass.ClaimBattlePassTierEvent;
 import com.myares.olympus.battlepass.RequestBattlePassEvent;
 import com.myares.olympus.camera.SaveRoomPictureEvent;
 import com.myares.olympus.camera.SaveRoomThumbnailEvent;
+import com.myares.olympus.catalog.ClubExtendConfirmEvent;
 import com.myares.olympus.commands.AvailableCommandsComposer;
 import com.myares.olympus.discord.DiscordLinkRequestEvent;
 import com.myares.olympus.discord.DiscordLinks;
@@ -66,6 +70,8 @@ import com.myares.olympus.mentions.MentionManager;
 import com.myares.olympus.mentions.MentionPermissionMigration;
 import com.myares.olympus.mentions.MentionSchemaMigration;
 import com.myares.olympus.mentions.RequestMentionsEvent;
+import com.myares.olympus.navigator.OfficialRooms;
+import com.myares.olympus.navigator.RequestOfficialRoomsEvent;
 import com.myares.olympus.permissions.HandItemPermissionMigration;
 import com.myares.olympus.permissions.HousekeepingPermissionMigration;
 import com.myares.olympus.profile.BlockUserEvent;
@@ -95,11 +101,15 @@ import com.myares.olympus.rooms.walktile.BuildersToolRoomWalkTileEvent;
 import com.myares.olympus.rooms.walktile.BuildersToolWalkTileEvent;
 import com.myares.olympus.rooms.walktile.WalkTileManager;
 import com.myares.olympus.rooms.walktile.WalkTileMigration;
+import com.myares.olympus.rooms.queue.ChangeQueueEvent;
+import com.myares.olympus.rooms.queue.RequestRoomLoadQueueEvent;
+import com.myares.olympus.rooms.queue.RoomQueue;
 import com.myares.olympus.session.DisconnectReasonComposer;
 import com.myares.olympus.session.DisconnectReasons;
 import com.myares.olympus.wardrobe.SaveWardrobeUnlimitedEvent;
 import com.myares.olympus.websocket.WebSocketServer;
 import com.myares.olympus.wired.WiredAccess;
+import com.myares.olympus.wired.WiredEnvironmentComposer;
 import com.myares.olympus.wired.WiredFurniRuntimeStateRequestEvent;
 import com.myares.olympus.wired.WiredMonitor;
 import com.myares.olympus.wired.WiredMonitorRequestEvent;
@@ -185,6 +195,15 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
     @EventHandler
     public void onHabboAddedToRoom(HabboAddedToRoomEvent event) {
         FurniStyleManager.sendRoomStyles(event.habbo, event.room);
+        event.habbo.getClient().sendResponse(new WiredEnvironmentComposer());
+    }
+
+    /* Fires before the room drops the leaver: the queue admits the next visitor once the slot is really free. */
+    @EventHandler
+    public void onUserExitRoom(UserExitRoomEvent event) {
+        if (event.habbo != null) {
+            RoomQueue.onSlotFreed(event.habbo.getHabboInfo().getCurrentRoom());
+        }
     }
 
     /* Bulk pick-ups bypass the per-item cancel: clear the walk tiles first, then sweep any leftover. */
@@ -320,6 +339,8 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             MentionManager.get().forgetPreferences(event.habbo.getHabboInfo().getId());
             UserWordFilter.forget(event.habbo.getHabboInfo().getId());
             BattlePassManager.get().onDisconnect(event.habbo);
+            RoomQueue.leave(event.habbo, false);
+            RoomQueue.onSlotFreed(event.habbo.getHabboInfo().getCurrentRoom());
         }
     }
 
@@ -407,6 +428,11 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, RoomPaintReset.ROOM_REMOVE_BACKGROUND, RoomRemoveBackgroundEvent.class);
             PacketOverrides.replaceHandler(packets, RoomPaintReset.ROOM_REMOVE_PAINT, RoomRemovePaintEvent.class);
             PacketOverrides.replaceHandler(packets, HotLooks.GET_HOT_LOOKS, GetHotLooksEvent.class);
+            PacketOverrides.replaceHandler(packets, RoomQueue.REQUEST_ROOM_LOAD, RequestRoomLoadQueueEvent.class);
+            PacketOverrides.replaceHandler(packets, RoomQueue.CHANGE_QUEUE, ChangeQueueEvent.class);
+            PacketOverrides.replaceHandler(packets, OfficialRooms.GET_OFFICIAL_ROOMS, RequestOfficialRoomsEvent.class);
+            PacketOverrides.replaceHandler(packets, ClubExtendConfirmEvent.HABBO_CLUB_EXTEND_CONFIRM, ClubExtendConfirmEvent.class);
+            PacketOverrides.replaceHandler(packets, BadgeInfo.GET_BADGE_INFO, GetBadgeInfoEvent.class);
 
             LOGGER.info("Olympus UI -> packets {}, {} and {}-{} registered, 8 stock handlers replaced.", REQUEST_FRIEND_ROOMS, DELETE_INVENTORY_ITEMS, MentionManager.REQUEST_MENTIONS, MentionManager.DELETE_MENTION);
         } catch (Exception e) {

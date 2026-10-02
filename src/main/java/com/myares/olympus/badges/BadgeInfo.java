@@ -1,0 +1,55 @@
+package com.myares.olympus.badges;
+
+import com.eu.habbo.Emulator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
+/**
+ * Owner count and rarity of a badge (2895 in, 3228 out), shown by the badge display furni. The rarity
+ * tiers follow the thresholds the official client advertises in {@code badge_leaderboard.info.rarity.*}:
+ * unique = 1 owner, legendary up to 3, epic up to 10, rare up to 50, uncommon up to 200, common beyond.
+ */
+public final class BadgeInfo {
+    private static final Logger LOGGER = LoggerFactory.getLogger(BadgeInfo.class);
+
+    public static final int GET_BADGE_INFO = 2895;
+    public static final int BADGE_INFO = 3228;
+
+    public static final int RARITY_COMMON = 0;
+    public static final int RARITY_UNCOMMON = 1;
+    public static final int RARITY_RARE = 2;
+    public static final int RARITY_EPIC = 3;
+    public static final int RARITY_LEGENDARY = 4;
+    public static final int RARITY_UNIQUE = 5;
+
+    private BadgeInfo() {
+    }
+
+    public static int countOwners(String badgeCode) {
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement("SELECT COUNT(*) AS owners FROM users_badges WHERE badge_code = ?")) {
+            statement.setString(1, badgeCode);
+            try (ResultSet set = statement.executeQuery()) {
+                if (set.next()) return set.getInt("owners");
+            }
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> could not count the owners of badge {}", badgeCode, e);
+        }
+
+        return 0;
+    }
+
+    public static int rarityOf(int ownerCount) {
+        if (ownerCount <= 1) return RARITY_UNIQUE;
+        if (ownerCount <= 3) return RARITY_LEGENDARY;
+        if (ownerCount <= 10) return RARITY_EPIC;
+        if (ownerCount <= 50) return RARITY_RARE;
+        if (ownerCount <= 200) return RARITY_UNCOMMON;
+        return RARITY_COMMON;
+    }
+}
