@@ -55,6 +55,10 @@ import com.myares.olympus.profile.SaveOnlineIndicatorPreferenceEvent;
 import com.myares.olympus.profile.SaveWiredMenuSettingsEvent;
 import com.myares.olympus.profile.UnblockUserEvent;
 import com.myares.olympus.profile.UserBlocks;
+import com.myares.olympus.marketplace.CancelAllOffersEvent;
+import com.myares.olympus.marketplace.ClearOwnHistoryEvent;
+import com.myares.olympus.marketplace.MarketplaceBatch;
+import com.myares.olympus.marketplace.SellMultipleItemsEvent;
 import com.myares.olympus.session.DisconnectReasonComposer;
 import com.myares.olympus.session.DisconnectReasons;
 import com.myares.olympus.wordfilter.AddCustomFilterWordEvent;
@@ -391,6 +395,9 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, UserWordFilter.GET_CUSTOM_FILTER, GetCustomFilterEvent.class);
             PacketOverrides.replaceHandler(packets, UserWordFilter.ADD_CUSTOM_FILTER_WORD, AddCustomFilterWordEvent.class);
             PacketOverrides.replaceHandler(packets, UserWordFilter.REMOVE_CUSTOM_FILTER_WORD, RemoveCustomFilterWordEvent.class);
+            PacketOverrides.replaceHandler(packets, MarketplaceBatch.CANCEL_ALL_OFFERS, CancelAllOffersEvent.class);
+            PacketOverrides.replaceHandler(packets, MarketplaceBatch.CLEAR_OWN_HISTORY, ClearOwnHistoryEvent.class);
+            PacketOverrides.replaceHandler(packets, MarketplaceBatch.SELL_MULTIPLE_ITEMS, SellMultipleItemsEvent.class);
 
             LOGGER.info("Olympus UI -> packets {}, {} and {}-{} registered, 8 stock handlers replaced.", REQUEST_FRIEND_ROOMS, DELETE_INVENTORY_ITEMS, MentionManager.REQUEST_MENTIONS, MentionManager.DELETE_MENTION);
         } catch (Exception e) {
