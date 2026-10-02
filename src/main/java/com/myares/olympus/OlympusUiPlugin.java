@@ -6,6 +6,7 @@ import com.eu.habbo.habbohotel.rooms.RoomChatMessage;
 import com.eu.habbo.habbohotel.rooms.RoomChatType;
 import com.eu.habbo.habbohotel.users.Habbo;
 import com.eu.habbo.messages.PacketManager;
+import com.eu.habbo.messages.ServerMessage;
 import com.eu.habbo.networking.gameserver.GameServer;
 import com.eu.habbo.plugin.EventHandler;
 import com.eu.habbo.plugin.EventListener;
@@ -13,6 +14,7 @@ import com.eu.habbo.plugin.HabboPlugin;
 import com.eu.habbo.plugin.events.emulator.EmulatorConfigUpdatedEvent;
 import com.eu.habbo.plugin.events.emulator.EmulatorLoadedEvent;
 import com.eu.habbo.plugin.events.emulator.EmulatorStartShutdownEvent;
+import com.eu.habbo.plugin.events.emulator.OutgoingPacketEvent;
 import com.eu.habbo.plugin.events.furniture.FurnitureBuildheightEvent;
 import com.eu.habbo.plugin.events.furniture.FurnitureMovedEvent;
 import com.eu.habbo.habbohotel.commands.EjectAllCommand;
@@ -20,6 +22,7 @@ import com.eu.habbo.habbohotel.commands.PickallCommand;
 import com.eu.habbo.plugin.events.furniture.FurniturePickedUpEvent;
 import com.eu.habbo.plugin.events.furniture.wired.WiredStackTriggeredEvent;
 import com.eu.habbo.plugin.events.rooms.RoomUnloadedEvent;
+import com.eu.habbo.plugin.events.support.SupportUserBannedEvent;
 import com.eu.habbo.plugin.events.users.UserCommandEvent;
 import com.eu.habbo.plugin.events.users.UserExecuteCommandEvent;
 import com.eu.habbo.plugin.events.users.HabboAddedToRoomEvent;
@@ -46,9 +49,19 @@ import com.myares.olympus.profile.GetBlockedUsersEvent;
 import com.myares.olympus.profile.ProfilePrefs;
 import com.myares.olympus.profile.RequestMeMenuSettingsEvent;
 import com.myares.olympus.profile.RequestUserProfileEvent;
+import com.myares.olympus.profile.SaveChatPreferencesEvent;
 import com.myares.olympus.profile.SaveGamePrivacySettingsEvent;
+import com.myares.olympus.profile.SaveOnlineIndicatorPreferenceEvent;
+import com.myares.olympus.profile.SaveWiredMenuSettingsEvent;
 import com.myares.olympus.profile.UnblockUserEvent;
 import com.myares.olympus.profile.UserBlocks;
+import com.myares.olympus.session.DisconnectReasonComposer;
+import com.myares.olympus.session.DisconnectReasons;
+import com.myares.olympus.wordfilter.AddCustomFilterWordEvent;
+import com.myares.olympus.wordfilter.ChatMasking;
+import com.myares.olympus.wordfilter.GetCustomFilterEvent;
+import com.myares.olympus.wordfilter.RemoveCustomFilterWordEvent;
+import com.myares.olympus.wordfilter.UserWordFilter;
 import com.myares.olympus.camera.SaveRoomThumbnailEvent;
 import com.myares.olympus.friends.ConsoleTypingEvent;
 import com.myares.olympus.friends.MarkConsoleReadEvent;
@@ -222,7 +235,30 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
 
     @EventHandler
     public void onStartShutdown(EmulatorStartShutdownEvent event) {
+        DisconnectReasons.sendToEveryone(DisconnectReasonComposer.HOTEL_CLOSED);
         stopWebSocket();
+    }
+
+    /* ModToolManager.ban fires this before disposing the client, so the reason still gets through. */
+    @EventHandler
+    public void onUserBanned(SupportUserBannedEvent event) {
+        DisconnectReasons.send(event.target, DisconnectReasonComposer.JUST_BANNED);
+    }
+
+    /* Per-recipient view of a shared packet: the word filter mask, and the clone-kick alert as disconnect reason. */
+    @EventHandler
+    public void onOutgoingPacket(OutgoingPacketEvent event) {
+        if (event.habbo == null || event.getComposer() == null) return;
+
+        if (ChatMasking.isChatPacket(event.getComposer())) {
+            ServerMessage masked = ChatMasking.maskFor(event.habbo, event.getComposer(), event.getOriginalMessage());
+            if (masked != null) event.setCustomMessage(masked);
+            return;
+        }
+
+        if (DisconnectReasons.isConcurrentLoginAlert(event.getComposer())) {
+            DisconnectReasons.send(event.habbo, DisconnectReasonComposer.CONCURRENT_LOGIN);
+        }
     }
 
     @EventHandler
@@ -273,6 +309,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
     public void onUserDisconnect(UserDisconnectEvent event) {
         if (event.habbo != null) {
             MentionManager.get().forgetPreferences(event.habbo.getHabboInfo().getId());
+            UserWordFilter.forget(event.habbo.getHabboInfo().getId());
             BattlePassManager.get().onDisconnect(event.habbo);
         }
     }
@@ -298,6 +335,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         DiscordLinks.migrate();
         ProfilePrefs.migrate();
         UserBlocks.migrate();
+        UserWordFilter.migrate();
         BattlePassManager.get().trackOnlineUsers();
         installPacketHandlers();
         startWebSocket();
@@ -347,6 +385,12 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, UserBlocks.GET_BLOCKED_USERS, GetBlockedUsersEvent.class);
             PacketOverrides.replaceHandler(packets, UserBlocks.BLOCK_USER, BlockUserEvent.class);
             PacketOverrides.replaceHandler(packets, UserBlocks.UNBLOCK_USER, UnblockUserEvent.class);
+            PacketOverrides.replaceHandler(packets, SaveChatPreferencesEvent.HEADER, SaveChatPreferencesEvent.class);
+            PacketOverrides.replaceHandler(packets, SaveOnlineIndicatorPreferenceEvent.HEADER, SaveOnlineIndicatorPreferenceEvent.class);
+            PacketOverrides.replaceHandler(packets, SaveWiredMenuSettingsEvent.HEADER, SaveWiredMenuSettingsEvent.class);
+            PacketOverrides.replaceHandler(packets, UserWordFilter.GET_CUSTOM_FILTER, GetCustomFilterEvent.class);
+            PacketOverrides.replaceHandler(packets, UserWordFilter.ADD_CUSTOM_FILTER_WORD, AddCustomFilterWordEvent.class);
+            PacketOverrides.replaceHandler(packets, UserWordFilter.REMOVE_CUSTOM_FILTER_WORD, RemoveCustomFilterWordEvent.class);
 
             LOGGER.info("Olympus UI -> packets {}, {} and {}-{} registered, 8 stock handlers replaced.", REQUEST_FRIEND_ROOMS, DELETE_INVENTORY_ITEMS, MentionManager.REQUEST_MENTIONS, MentionManager.DELETE_MENTION);
         } catch (Exception e) {

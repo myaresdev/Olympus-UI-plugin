@@ -8,7 +8,7 @@ import com.eu.habbo.messages.outgoing.Outgoing;
 /**
  * Arcturus' MeMenuSettingsComposer stops at the chat colour; the client reads the privacy flags, the
  * soundboard volume, the chat preferences and the profile visibility as optional trailing fields, in
- * this order. Chat preferences are the official defaults until a handler stores them.
+ * this order.
  */
 public class OlympusMeMenuSettingsComposer extends MessageComposer {
     private final Habbo habbo;
@@ -36,11 +36,11 @@ public class OlympusMeMenuSettingsComposer extends MessageComposer {
         this.response.appendBoolean(!this.habbo.getHabboStats().blockFriendRequests);
         this.response.appendInt(prefs.volumeSoundboard);
 
-        this.response.appendBoolean(false); // wired whisper disabled
-        this.response.appendInt(0); // chat mode: free flow
-        this.response.appendInt(1); // chat bubble width: normal
-        this.response.appendInt(1); // chat scroll speed: normal
-        this.response.appendInt(0); // online indicator: everyone
+        this.response.appendBoolean(prefs.wiredWhisperDisabled);
+        this.response.appendInt(prefs.chatMode);
+        this.response.appendInt(prefs.chatBubbleWidth);
+        this.response.appendInt(prefs.chatScrollSpeed);
+        this.response.appendInt(prefs.onlineIndicatorPreference);
         this.response.appendBoolean(!prefs.hideProfile);
 
         return this.response;
