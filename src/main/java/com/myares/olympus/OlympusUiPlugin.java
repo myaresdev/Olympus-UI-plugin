@@ -56,6 +56,12 @@ import com.myares.olympus.friends.MarkConsoleReadEvent;
 import com.myares.olympus.friends.RequestFriendRoomsEvent;
 import com.myares.olympus.friends.RequestInitFriendsWithLookEvent;
 import com.myares.olympus.friends.SearchUserWithLookEvent;
+import com.myares.olympus.hotelview.HotelViewLanding;
+import com.myares.olympus.hotelview.HotelViewLandingRequestEvent;
+import com.myares.olympus.hotelview.HotelViewLandingResetVotesEvent;
+import com.myares.olympus.hotelview.HotelViewLandingSaveEvent;
+import com.myares.olympus.hotelview.HotelViewLandingSaveSceneEvent;
+import com.myares.olympus.hotelview.HotelViewLandingVoteEvent;
 import com.myares.olympus.hotlooks.GetHotLooksEvent;
 import com.myares.olympus.hotlooks.HotLooks;
 import com.myares.olympus.inventory.RequestInventoryItemsDeleteEvent;
@@ -367,6 +373,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         UserBlocks.migrate();
         UserWordFilter.migrate();
         HotLooks.migrate();
+        HotelViewLanding.migrate();
         BattlePassManager.get().trackOnlineUsers();
         installPacketHandlers();
         startWebSocket();
@@ -433,6 +440,11 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, OfficialRooms.GET_OFFICIAL_ROOMS, RequestOfficialRoomsEvent.class);
             PacketOverrides.replaceHandler(packets, ClubExtendConfirmEvent.HABBO_CLUB_EXTEND_CONFIRM, ClubExtendConfirmEvent.class);
             PacketOverrides.replaceHandler(packets, BadgeInfo.GET_BADGE_INFO, GetBadgeInfoEvent.class);
+            PacketOverrides.replaceHandler(packets, HotelViewLanding.LANDING_REQUEST, HotelViewLandingRequestEvent.class);
+            PacketOverrides.replaceHandler(packets, HotelViewLanding.LANDING_SAVE, HotelViewLandingSaveEvent.class);
+            PacketOverrides.replaceHandler(packets, HotelViewLanding.LANDING_SAVE_SCENE, HotelViewLandingSaveSceneEvent.class);
+            PacketOverrides.replaceHandler(packets, HotelViewLanding.LANDING_VOTE, HotelViewLandingVoteEvent.class);
+            PacketOverrides.replaceHandler(packets, HotelViewLanding.LANDING_RESET_VOTES, HotelViewLandingResetVotesEvent.class);
 
             LOGGER.info("Olympus UI -> packets {}, {} and {}-{} registered, 8 stock handlers replaced.", REQUEST_FRIEND_ROOMS, DELETE_INVENTORY_ITEMS, MentionManager.REQUEST_MENTIONS, MentionManager.DELETE_MENTION);
         } catch (Exception e) {

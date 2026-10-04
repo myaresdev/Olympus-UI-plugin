@@ -1,0 +1,666 @@
+package com.myares.olympus.hotelview;
+
+import com.eu.habbo.Emulator;
+import com.eu.habbo.habbohotel.items.Item;
+import com.eu.habbo.habbohotel.users.Habbo;
+import com.eu.habbo.habbohotel.users.HabboItem;
+import com.eu.habbo.messages.outgoing.inventory.AddHabboItemComposer;
+import com.eu.habbo.messages.outgoing.inventory.InventoryRefreshComposer;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.myares.olympus.db.SchemaSupport;
+import com.myares.olympus.wired.WiredAccess;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Hotel view landing page: background/edge artwork, up to five promo slots and the Hall of Fame.
+ * Ported from Polaris-Emulator's HotelViewManager (PR #512) so Arcturus answers the same packets
+ * Octane already speaks (9409-9414). Editing is reserved to the staff rank that owns the other
+ * Olympus tools ({@link WiredAccess#hasToolsRank}).
+ */
+public final class HotelViewLanding {
+    private static final Logger LOGGER = LoggerFactory.getLogger(HotelViewLanding.class);
+
+    public static final int LANDING = 9409;
+    public static final int LANDING_REQUEST = 9410;
+    public static final int LANDING_SAVE = 9411;
+    public static final int LANDING_SAVE_SCENE = 9412;
+    public static final int LANDING_VOTE = 9413;
+    public static final int LANDING_RESET_VOTES = 9414;
+
+    static final String SETTINGS_TABLE = "hotelview_landing_settings";
+    static final String SLOTS_TABLE = "hotelview_landing_slots";
+    static final String VOTES_TABLE = "hotelview_landing_votes";
+    static final int MAX_SLOTS = 5;
+
+    private static final long REFRESH_COALESCE_MS = 1000L;
+    private static final AtomicBoolean REFRESH_SCHEDULED = new AtomicBoolean(false);
+
+    private static volatile Scene scene = Scene.EMPTY;
+    private static volatile List<Slot> slots = Collections.emptyList();
+
+    public static final class HallOfFameUser {
+        public final int id;
+        public final String username;
+        public final String figure;
+        public final String gender;
+
+        HallOfFameUser(int id, String username, String figure, String gender) {
+            this.id = id;
+            this.username = username;
+            this.figure = figure;
+            this.gender = gender;
+        }
+    }
+
+    public static final class Scene {
+        public static final Scene EMPTY = new Scene("", "", "", "", -1, -1, -1, -1, -1, -1, -1, -1, false, "latest_registered", 0, Collections.<HallOfFameUser>emptyList());
+
+        public final String backgroundUrl;
+        public final String leftUrl;
+        public final String rightUrl;
+        public final String drapeUrl;
+        public final int leftX;
+        public final int leftY;
+        public final int rightX;
+        public final int rightY;
+        public final int drapeX;
+        public final int drapeY;
+        public final int hallOfFameX;
+        public final int hallOfFameY;
+        public final boolean hallOfFameEnabled;
+        public final String hallOfFameMode;
+        public final int hallOfFameCurrencyType;
+        public final List<HallOfFameUser> hallOfFameUsers;
+
+        public Scene(String backgroundUrl, String leftUrl, String rightUrl, String drapeUrl,
+                     int leftX, int leftY, int rightX, int rightY, int drapeX, int drapeY,
+                     int hallOfFameX, int hallOfFameY, boolean hallOfFameEnabled, String hallOfFameMode,
+                     int hallOfFameCurrencyType, List<HallOfFameUser> hallOfFameUsers) {
+            this.backgroundUrl = backgroundUrl;
+            this.leftUrl = leftUrl;
+            this.rightUrl = rightUrl;
+            this.drapeUrl = drapeUrl;
+            this.leftX = leftX;
+            this.leftY = leftY;
+            this.rightX = rightX;
+            this.rightY = rightY;
+            this.drapeX = drapeX;
+            this.drapeY = drapeY;
+            this.hallOfFameX = hallOfFameX;
+            this.hallOfFameY = hallOfFameY;
+            this.hallOfFameEnabled = hallOfFameEnabled;
+            this.hallOfFameMode = hallOfFameMode;
+            this.hallOfFameCurrencyType = hallOfFameCurrencyType;
+            this.hallOfFameUsers = hallOfFameUsers;
+        }
+    }
+
+    public static final class Slot {
+        public final int id;
+        public final boolean enabled;
+        public final String type;
+        public final String title;
+        public final String body;
+        public final String imageUrl;
+        public final String buttonText;
+        public final String link;
+        public final int progress;
+        public final String progressLabel;
+        public final String configJson;
+
+        public Slot(int id, boolean enabled, String type, String title, String body, String imageUrl,
+                    String buttonText, String link, int progress, String progressLabel, String configJson) {
+            this.id = id;
+            this.enabled = enabled;
+            this.type = type;
+            this.title = title;
+            this.body = body;
+            this.imageUrl = imageUrl;
+            this.buttonText = buttonText;
+            this.link = link;
+            this.progress = progress;
+            this.progressLabel = progressLabel;
+            this.configJson = configJson;
+        }
+
+        Slot withConfig(String newConfigJson) {
+            return new Slot(id, enabled, type, title, body, imageUrl, buttonText, link, progress, progressLabel, newConfigJson);
+        }
+    }
+
+    private HotelViewLanding() {
+    }
+
+    public static boolean canEdit(Habbo habbo) {
+        return WiredAccess.hasToolsRank(habbo);
+    }
+
+    public static void migrate() {
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
+            if (!SchemaSupport.tableExists(connection, SETTINGS_TABLE)) {
+                try (Statement statement = connection.createStatement()) {
+                    statement.executeUpdate("CREATE TABLE `" + SETTINGS_TABLE + "` ("
+                            + "`id` TINYINT UNSIGNED NOT NULL, "
+                            + "`background_url` VARCHAR(512) NOT NULL DEFAULT '', "
+                            + "`left_url` VARCHAR(512) NOT NULL DEFAULT '', "
+                            + "`right_url` VARCHAR(512) NOT NULL DEFAULT '', "
+                            + "`drape_url` VARCHAR(512) NOT NULL DEFAULT '', "
+                            + "`left_x` INT NOT NULL DEFAULT -1, "
+                            + "`left_y` INT NOT NULL DEFAULT -1, "
+                            + "`right_x` INT NOT NULL DEFAULT -1, "
+                            + "`right_y` INT NOT NULL DEFAULT -1, "
+                            + "`drape_x` INT NOT NULL DEFAULT -1, "
+                            + "`drape_y` INT NOT NULL DEFAULT -1, "
+                            + "`hall_of_fame_x` INT NOT NULL DEFAULT -1, "
+                            + "`hall_of_fame_y` INT NOT NULL DEFAULT -1, "
+                            + "`hall_of_fame_enabled` TINYINT(1) NOT NULL DEFAULT 0, "
+                            + "`hall_of_fame_mode` VARCHAR(32) NOT NULL DEFAULT 'latest_registered', "
+                            + "`hall_of_fame_currency_type` INT NOT NULL DEFAULT 0, "
+                            + "PRIMARY KEY (`id`)"
+                            + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+                    // Default scene: the Italian hotel artwork that ships with the nitro-assets, Hall of Fame on.
+                    statement.executeUpdate("INSERT INTO `" + SETTINGS_TABLE + "` (id, background_url, left_url, right_url, drape_url, hall_of_fame_enabled) VALUES "
+                            + "(1, '', '${images.url}/reception/it.png', '${images.url}/reception/sg_right.png', '', 1)");
+                }
+                LOGGER.info("Olympus UI -> table {} created.", SETTINGS_TABLE);
+            }
+
+            if (!SchemaSupport.tableExists(connection, SLOTS_TABLE)) {
+                try (Statement statement = connection.createStatement()) {
+                    statement.executeUpdate("CREATE TABLE `" + SLOTS_TABLE + "` ("
+                            + "`id` TINYINT UNSIGNED NOT NULL, "
+                            + "`enabled` TINYINT(1) NOT NULL DEFAULT 1, "
+                            + "`type` VARCHAR(48) NOT NULL DEFAULT 'promotion', "
+                            + "`title` VARCHAR(100) NOT NULL DEFAULT '', "
+                            + "`body` VARCHAR(500) NOT NULL DEFAULT '', "
+                            + "`image_url` VARCHAR(512) NOT NULL DEFAULT '', "
+                            + "`button_text` VARCHAR(100) NOT NULL DEFAULT '', "
+                            + "`link` VARCHAR(512) NOT NULL DEFAULT '', "
+                            + "`progress` TINYINT UNSIGNED NOT NULL DEFAULT 0, "
+                            + "`progress_label` VARCHAR(100) NOT NULL DEFAULT '', "
+                            + "`config_json` TEXT NOT NULL, "
+                            + "PRIMARY KEY (`id`)"
+                            + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+                    statement.executeUpdate("INSERT INTO `" + SLOTS_TABLE + "` (id, enabled, type, title, body, image_url, button_text, link, progress, progress_label, config_json) VALUES "
+                            + "(1, 1, 'bonus', 'Bonus Bag ogni 120 crediti!', '', '', 'Compra crediti', 'catalog/open/credits', 0, 'Mancano 120/120 crediti', '{}'), "
+                            + "(2, 1, 'promotion', 'Benvenuto in Hotel', 'Scopri stanze, eventi e le ultime novità del catalogo.', '', 'Apri il Navigatore', 'navigator/show', 0, '', '{}'), "
+                            + "(3, 1, 'promotion', 'Novità', 'Dai un''occhiata agli ultimi furni, offerte e attività.', '', 'Apri il Catalogo', 'catalog/open', 0, '', '{}'), "
+                            + "(4, 1, 'promotion', 'Conosci nuovi amici', 'Visita le stanze pubbliche e scopri la community.', '', 'Trova stanze', 'navigator/show', 0, '', '{}'), "
+                            + "(5, 1, 'promotion', 'Serve aiuto?', 'Leggi la guida dell''Hotel per capire come funziona tutto.', '', 'Apri l''Aiuto', 'help/show', 0, '', '{}')");
+                }
+                LOGGER.info("Olympus UI -> table {} created.", SLOTS_TABLE);
+            }
+
+            if (!SchemaSupport.tableExists(connection, VOTES_TABLE)) {
+                try (Statement statement = connection.createStatement()) {
+                    statement.executeUpdate("CREATE TABLE `" + VOTES_TABLE + "` ("
+                            + "`slot_id` TINYINT UNSIGNED NOT NULL, "
+                            + "`user_id` INT UNSIGNED NOT NULL, "
+                            + "`option_id` TINYINT UNSIGNED NOT NULL, "
+                            + "PRIMARY KEY (`slot_id`, `user_id`), "
+                            + "KEY `hotelview_landing_votes_option` (`slot_id`, `option_id`)"
+                            + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+                }
+                LOGGER.info("Olympus UI -> table {} created.", VOTES_TABLE);
+            }
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> could not create hotel view landing tables", e);
+        }
+
+        reload();
+    }
+
+    public static Scene getScene() {
+        return scene;
+    }
+
+    public static void send(Habbo habbo) {
+        if (habbo == null || habbo.getClient() == null) return;
+
+        habbo.getClient().sendResponse(new HotelViewLandingComposer(canEdit(habbo), scene, getSlotsForUser(habbo.getHabboInfo().getId())));
+    }
+
+    public static List<Slot> getSlotsForUser(int userId) {
+        if (userId <= 0) return slots;
+
+        Map<Integer, Integer> userVotes = new HashMap<>();
+
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement("SELECT slot_id, option_id FROM `" + VOTES_TABLE + "` WHERE user_id = ?")) {
+            statement.setInt(1, userId);
+            try (ResultSet set = statement.executeQuery()) {
+                while (set.next()) userVotes.put(set.getInt("slot_id"), set.getInt("option_id"));
+            }
+        } catch (SQLException e) {
+            LOGGER.warn("Olympus UI -> could not load hotel view votes for user {}", userId, e);
+            return slots;
+        }
+
+        return applyUserVotes(userVotes);
+    }
+
+    private static List<Slot> applyUserVotes(Map<Integer, Integer> userVotes) {
+        if (userVotes == null || userVotes.isEmpty()) return slots;
+
+        List<Slot> result = new ArrayList<>(slots.size());
+
+        for (Slot slot : slots) {
+            Integer optionId = userVotes.get(slot.id);
+            result.add(optionId == null ? slot : slot.withConfig(withUserVote(slot.configJson, optionId)));
+        }
+
+        return result;
+    }
+
+    public static synchronized void reload() {
+        Scene loadedScene = Scene.EMPTY;
+        List<Slot> loadedSlots = new ArrayList<>();
+
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT background_url, left_url, right_url, drape_url, left_x, left_y, right_x, right_y, drape_x, drape_y, hall_of_fame_x, hall_of_fame_y, hall_of_fame_enabled, hall_of_fame_mode, hall_of_fame_currency_type FROM `" + SETTINGS_TABLE + "` WHERE id = 1");
+                 ResultSet set = statement.executeQuery()) {
+                if (set.next()) {
+                    boolean hallOfFameEnabled = set.getBoolean("hall_of_fame_enabled");
+                    String hallOfFameMode = normalizeHallOfFameMode(value(set.getString("hall_of_fame_mode")));
+                    int hallOfFameCurrencyType = Math.max(0, set.getInt("hall_of_fame_currency_type"));
+                    loadedScene = new Scene(
+                            value(set.getString("background_url")),
+                            value(set.getString("left_url")),
+                            value(set.getString("right_url")),
+                            value(set.getString("drape_url")),
+                            set.getInt("left_x"), set.getInt("left_y"),
+                            set.getInt("right_x"), set.getInt("right_y"),
+                            set.getInt("drape_x"), set.getInt("drape_y"),
+                            set.getInt("hall_of_fame_x"), set.getInt("hall_of_fame_y"),
+                            hallOfFameEnabled, hallOfFameMode, hallOfFameCurrencyType,
+                            hallOfFameEnabled ? loadHallOfFameUsers(connection, hallOfFameMode, hallOfFameCurrencyType) : Collections.<HallOfFameUser>emptyList());
+                }
+            }
+
+            Map<Integer, Map<Integer, Integer>> voteCounts = loadVoteCounts(connection);
+
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT id, enabled, type, title, body, image_url, button_text, link, progress, progress_label, config_json FROM `" + SLOTS_TABLE + "` ORDER BY id");
+                 ResultSet set = statement.executeQuery()) {
+                while (set.next()) {
+                    int id = set.getInt("id");
+                    if (id > MAX_SLOTS) continue;
+
+                    String type = value(set.getString("type"));
+                    loadedSlots.add(new Slot(
+                            id,
+                            set.getBoolean("enabled"),
+                            type,
+                            value(set.getString("title")),
+                            value(set.getString("body")),
+                            value(set.getString("image_url")),
+                            value(set.getString("button_text")),
+                            value(set.getString("link")),
+                            set.getInt("progress"),
+                            value(set.getString("progress_label")),
+                            withRuntimeConfig(connection, type, withVoteCounts(value(set.getString("config_json")), voteCounts.get(id)))));
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.warn("Olympus UI -> hotel view landing data could not be loaded", e);
+        }
+
+        scene = loadedScene;
+        slots = Collections.unmodifiableList(loadedSlots);
+    }
+
+    public static synchronized boolean saveSlot(Slot slot) {
+        if (slot.id < 1 || slot.id > MAX_SLOTS) return false;
+
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "UPDATE `" + SLOTS_TABLE + "` SET enabled = ?, type = ?, title = ?, body = ?, image_url = ?, button_text = ?, link = ?, progress = ?, progress_label = ?, config_json = ? WHERE id = ?")) {
+            statement.setBoolean(1, slot.enabled);
+            statement.setString(2, slot.type);
+            statement.setString(3, slot.title);
+            statement.setString(4, slot.body);
+            statement.setString(5, slot.imageUrl);
+            statement.setString(6, slot.buttonText);
+            statement.setString(7, slot.link);
+            statement.setInt(8, Math.max(0, Math.min(100, slot.progress)));
+            statement.setString(9, slot.progressLabel);
+            statement.setString(10, withoutRuntimeVoteConfig(slot.configJson));
+            statement.setInt(11, slot.id);
+
+            if (statement.executeUpdate() != 1) return false;
+
+            reload();
+            broadcast();
+            return true;
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> failed to save hotel view slot {}", slot.id, e);
+            return false;
+        }
+    }
+
+    public static synchronized boolean saveScene(Scene next) {
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "UPDATE `" + SETTINGS_TABLE + "` SET background_url = ?, left_url = ?, right_url = ?, drape_url = ?, left_x = ?, left_y = ?, right_x = ?, right_y = ?, drape_x = ?, drape_y = ?, hall_of_fame_x = ?, hall_of_fame_y = ?, hall_of_fame_enabled = ?, hall_of_fame_mode = ?, hall_of_fame_currency_type = ? WHERE id = 1")) {
+            statement.setString(1, next.backgroundUrl);
+            statement.setString(2, next.leftUrl);
+            statement.setString(3, next.rightUrl);
+            statement.setString(4, next.drapeUrl);
+            statement.setInt(5, next.leftX);
+            statement.setInt(6, next.leftY);
+            statement.setInt(7, next.rightX);
+            statement.setInt(8, next.rightY);
+            statement.setInt(9, next.drapeX);
+            statement.setInt(10, next.drapeY);
+            statement.setInt(11, next.hallOfFameX);
+            statement.setInt(12, next.hallOfFameY);
+            statement.setBoolean(13, next.hallOfFameEnabled);
+            statement.setString(14, normalizeHallOfFameMode(next.hallOfFameMode));
+            statement.setInt(15, Math.max(0, next.hallOfFameCurrencyType));
+
+            if (statement.executeUpdate() != 1) return false;
+
+            reload();
+            broadcast();
+            return true;
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> failed to save hotel view scene", e);
+            return false;
+        }
+    }
+
+    public static synchronized boolean vote(int slotId, int optionId, Habbo habbo) {
+        if (slotId < 1 || slotId > MAX_SLOTS || optionId < 1 || habbo == null) return false;
+
+        Slot slot = findCommunityGoal(slotId);
+        if (slot == null || getVoteOption(slot.configJson, optionId) == null) return false;
+
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement("INSERT IGNORE INTO `" + VOTES_TABLE + "` (slot_id, user_id, option_id) VALUES (?, ?, ?)")) {
+            statement.setInt(1, slotId);
+            statement.setInt(2, habbo.getHabboInfo().getId());
+            statement.setInt(3, optionId);
+
+            if (statement.executeUpdate() == 1) {
+                awardVoteRewards(habbo, slot.configJson, optionId);
+                scheduleRefresh();
+            }
+            return true;
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> failed to save community goal vote for slot {}", slotId, e);
+            return false;
+        }
+    }
+
+    public static synchronized boolean resetVotes(int slotId) {
+        if (slotId < 1 || slotId > MAX_SLOTS || findCommunityGoal(slotId) == null) return false;
+
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement("DELETE FROM `" + VOTES_TABLE + "` WHERE slot_id = ?")) {
+            statement.setInt(1, slotId);
+            statement.executeUpdate();
+            reload();
+            broadcast();
+            return true;
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> failed to reset community goal votes for slot {}", slotId, e);
+            return false;
+        }
+    }
+
+    private static Slot findCommunityGoal(int slotId) {
+        for (Slot slot : slots) {
+            if (slot.id == slotId && "communitygoal".equals(slot.type)) return slot;
+        }
+        return null;
+    }
+
+    private static void scheduleRefresh() {
+        if (!REFRESH_SCHEDULED.compareAndSet(false, true)) return;
+
+        Emulator.getThreading().run(() -> {
+            REFRESH_SCHEDULED.set(false);
+            reload();
+            broadcast();
+        }, REFRESH_COALESCE_MS);
+    }
+
+    private static void broadcast() {
+        Map<Integer, Map<Integer, Integer>> votesByUser = new HashMap<>();
+
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement("SELECT user_id, slot_id, option_id FROM `" + VOTES_TABLE + "`");
+             ResultSet set = statement.executeQuery()) {
+            while (set.next()) {
+                Map<Integer, Integer> userVotes = votesByUser.get(set.getInt("user_id"));
+                if (userVotes == null) {
+                    userVotes = new HashMap<>();
+                    votesByUser.put(set.getInt("user_id"), userVotes);
+                }
+                userVotes.put(set.getInt("slot_id"), set.getInt("option_id"));
+            }
+        } catch (SQLException e) {
+            LOGGER.warn("Olympus UI -> could not load hotel view votes for broadcast", e);
+        }
+
+        for (Habbo habbo : Emulator.getGameEnvironment().getHabboManager().getOnlineHabbos().values()) {
+            if (habbo == null || habbo.getClient() == null) continue;
+
+            habbo.getClient().sendResponse(new HotelViewLandingComposer(canEdit(habbo), scene, applyUserVotes(votesByUser.get(habbo.getHabboInfo().getId()))));
+        }
+    }
+
+    private static String value(String value) {
+        return value == null ? "" : value;
+    }
+
+    static String normalizeHallOfFameMode(String mode) {
+        if ("online_time".equals(mode) || "achievement_score".equals(mode) || "currency".equals(mode)) return mode;
+        return "latest_registered";
+    }
+
+    private static List<HallOfFameUser> loadHallOfFameUsers(Connection connection, String mode, int currencyType) throws SQLException {
+        String query;
+        switch (mode) {
+            case "online_time":
+                query = "SELECT u.id, u.username, u.look, u.gender FROM users u INNER JOIN users_settings s ON s.user_id = u.id ORDER BY s.online_time DESC, u.id DESC LIMIT 10";
+                break;
+            case "achievement_score":
+                query = "SELECT u.id, u.username, u.look, u.gender FROM users u INNER JOIN users_settings s ON s.user_id = u.id ORDER BY s.achievement_score DESC, u.id DESC LIMIT 10";
+                break;
+            case "currency":
+                query = "SELECT u.id, u.username, u.look, u.gender FROM users u INNER JOIN users_currency c ON c.user_id = u.id WHERE c.type = ? ORDER BY c.amount DESC, u.id DESC LIMIT 10";
+                break;
+            default:
+                query = "SELECT id, username, look, gender FROM users ORDER BY account_created DESC, id DESC LIMIT 10";
+        }
+
+        List<HallOfFameUser> users = new ArrayList<>(10);
+
+        try (PreparedStatement statement = connection.prepareStatement(query)) {
+            if ("currency".equals(mode)) statement.setInt(1, currencyType);
+
+            try (ResultSet set = statement.executeQuery()) {
+                while (set.next()) {
+                    users.add(new HallOfFameUser(set.getInt("id"), value(set.getString("username")), value(set.getString("look")), value(set.getString("gender"))));
+                }
+            }
+        }
+
+        return users;
+    }
+
+    private static Map<Integer, Map<Integer, Integer>> loadVoteCounts(Connection connection) throws SQLException {
+        Map<Integer, Map<Integer, Integer>> counts = new HashMap<>();
+
+        try (PreparedStatement statement = connection.prepareStatement("SELECT slot_id, option_id, COUNT(*) AS votes FROM `" + VOTES_TABLE + "` GROUP BY slot_id, option_id");
+             ResultSet set = statement.executeQuery()) {
+            while (set.next()) {
+                Map<Integer, Integer> slotCounts = counts.get(set.getInt("slot_id"));
+                if (slotCounts == null) {
+                    slotCounts = new HashMap<>();
+                    counts.put(set.getInt("slot_id"), slotCounts);
+                }
+                slotCounts.put(set.getInt("option_id"), set.getInt("votes"));
+            }
+        }
+
+        return counts;
+    }
+
+    private static JsonObject getVoteOption(String configJson, int optionId) {
+        try {
+            JsonElement parsed = JsonParser.parseString(configJson);
+            if (!parsed.isJsonObject()) return null;
+
+            JsonElement options = parsed.getAsJsonObject().get("voteOptions");
+            if (options == null || !options.isJsonArray()) return null;
+
+            for (JsonElement option : options.getAsJsonArray()) {
+                if (!option.isJsonObject()) continue;
+
+                JsonObject object = option.getAsJsonObject();
+                if (object.has("id") && object.get("id").getAsInt() == optionId) return object;
+            }
+        } catch (RuntimeException ignored) {
+        }
+
+        return null;
+    }
+
+    private static void awardVoteRewards(Habbo habbo, String configJson, int optionId) {
+        JsonObject option = getVoteOption(configJson, optionId);
+        if (option == null) return;
+
+        String badgeCode = option.has("badgeCode") ? value(option.get("badgeCode").getAsString()).trim() : "";
+        if (!badgeCode.isEmpty()) habbo.addBadge(badgeCode);
+
+        int furniId = getPositiveInt(option, "furniId");
+        if (furniId > 0) {
+            Item baseItem = Emulator.getGameEnvironment().getItemManager().getItem(furniId);
+            if (baseItem != null) {
+                HabboItem reward = Emulator.getGameEnvironment().getItemManager().createItem(habbo.getHabboInfo().getId(), baseItem, 0, 0, "");
+                if (reward != null) {
+                    habbo.getInventory().getItemsComponent().addItem(reward);
+                    if (habbo.getClient() != null) {
+                        habbo.getClient().sendResponse(new AddHabboItemComposer(reward));
+                        habbo.getClient().sendResponse(new InventoryRefreshComposer());
+                    }
+                }
+            }
+        }
+
+        int currencyAmount = getPositiveInt(option, "currencyAmount");
+        if (currencyAmount > 0 && option.has("currencyType")) {
+            try {
+                int currencyType = option.get("currencyType").getAsInt();
+                if (currencyType >= 0) habbo.givePoints(currencyType, currencyAmount);
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
+    private static int getPositiveInt(JsonObject object, String key) {
+        try {
+            return object.has(key) ? Math.max(0, object.get(key).getAsInt()) : 0;
+        } catch (RuntimeException ignored) {
+            return 0;
+        }
+    }
+
+    private static String withVoteCounts(String configJson, Map<Integer, Integer> counts) {
+        try {
+            JsonElement parsed = JsonParser.parseString(configJson);
+            if (!parsed.isJsonObject()) return "{}";
+
+            JsonObject config = parsed.getAsJsonObject();
+            if (!config.has("voteOptions")) return config.toString();
+
+            config.remove("userVote");
+            JsonObject voteCounts = new JsonObject();
+            if (counts != null) {
+                for (Map.Entry<Integer, Integer> entry : counts.entrySet()) voteCounts.addProperty(String.valueOf(entry.getKey()), entry.getValue());
+            }
+            config.add("voteCounts", voteCounts);
+            return config.toString();
+        } catch (RuntimeException ignored) {
+            return "{}";
+        }
+    }
+
+    private static String withUserVote(String configJson, int optionId) {
+        try {
+            JsonElement parsed = JsonParser.parseString(configJson);
+            if (!parsed.isJsonObject()) return configJson;
+
+            JsonObject config = parsed.getAsJsonObject();
+            config.addProperty("userVote", optionId);
+            return config.toString();
+        } catch (RuntimeException ignored) {
+            return configJson;
+        }
+    }
+
+    static String withoutRuntimeVoteConfig(String configJson) {
+        try {
+            JsonElement parsed = JsonParser.parseString(configJson);
+            if (!parsed.isJsonObject()) return configJson;
+
+            JsonObject config = parsed.getAsJsonObject();
+            config.remove("userVote");
+            config.remove("voteCounts");
+            return config.toString();
+        } catch (RuntimeException ignored) {
+            return configJson;
+        }
+    }
+
+    /* Expiring-catalog-page slots pointed at a featured slot inherit its deadline and page from catalog_featured_pages. */
+    private static String withRuntimeConfig(Connection connection, String type, String configJson) {
+        if (!"expiringcatalogpage".equals(type) && !"expiringcatalogpagesmall".equals(type)) return configJson;
+
+        try {
+            JsonElement parsed = JsonParser.parseString(configJson);
+            JsonObject config = parsed.isJsonObject() ? parsed.getAsJsonObject() : new JsonObject();
+
+            if (config.has("featuredSlot") && config.get("featuredSlot").getAsInt() >= 1) {
+                try (PreparedStatement statement = connection.prepareStatement("SELECT expire_timestamp, page_name, page_id FROM catalog_featured_pages WHERE slot_id = ?")) {
+                    statement.setInt(1, config.get("featuredSlot").getAsInt());
+
+                    try (ResultSet set = statement.executeQuery()) {
+                        if (set.next()) {
+                            int timestamp = set.getInt("expire_timestamp");
+                            String pageName = value(set.getString("page_name")).trim();
+                            int pageId = set.getInt("page_id");
+
+                            if (timestamp > 0) config.addProperty("endsAt", Instant.ofEpochSecond(timestamp).toString());
+                            if (!pageName.isEmpty()) config.addProperty("catalogPage", pageName);
+                            else if (pageId > 0) config.addProperty("catalogPage", String.valueOf(pageId));
+                        }
+                    }
+                }
+            }
+
+            return config.toString();
+        } catch (RuntimeException | SQLException ignored) {
+            return configJson;
+        }
+    }
+}
