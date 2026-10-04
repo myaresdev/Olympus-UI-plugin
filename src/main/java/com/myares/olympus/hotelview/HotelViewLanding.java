@@ -47,6 +47,8 @@ public final class HotelViewLanding {
     static final String SLOTS_TABLE = "hotelview_landing_slots";
     static final String VOTES_TABLE = "hotelview_landing_votes";
     static final int MAX_SLOTS = 5;
+    private static final String DEFAULT_LEFT_URL = "${images.url}/reception/it.png";
+    private static final String DEFAULT_RIGHT_URL = "${images.url}/reception/sg_right.png";
 
     private static final long REFRESH_COALESCE_MS = 1000L;
     private static final AtomicBoolean REFRESH_SCHEDULED = new AtomicBoolean(false);
@@ -147,8 +149,11 @@ public final class HotelViewLanding {
     private HotelViewLanding() {
     }
 
+    /* Administrators (rank 7+, as in Polaris) and the Olympus tools rank. */
     public static boolean canEdit(Habbo habbo) {
-        return WiredAccess.hasToolsRank(habbo);
+        if (habbo == null || habbo.getHabboInfo() == null || habbo.getHabboInfo().getRank() == null) return false;
+
+        return habbo.getHabboInfo().getRank().getId() >= 7 || WiredAccess.hasToolsRank(habbo);
     }
 
     public static void migrate() {
@@ -176,7 +181,7 @@ public final class HotelViewLanding {
                             + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
                     // Default scene: the Italian hotel artwork that ships with the nitro-assets, Hall of Fame on.
                     statement.executeUpdate("INSERT INTO `" + SETTINGS_TABLE + "` (id, background_url, left_url, right_url, drape_url, hall_of_fame_enabled) VALUES "
-                            + "(1, '', '${images.url}/reception/it.png', '${images.url}/reception/sg_right.png', '', 1)");
+                            + "(1, '', '" + DEFAULT_LEFT_URL + "', '" + DEFAULT_RIGHT_URL + "', '', 1)");
                 }
                 LOGGER.info("Olympus UI -> table {} created.", SETTINGS_TABLE);
             }
@@ -219,11 +224,27 @@ public final class HotelViewLanding {
                 }
                 LOGGER.info("Olympus UI -> table {} created.", VOTES_TABLE);
             }
+            seedUntouchedPolarisDefaults(connection);
         } catch (SQLException e) {
             LOGGER.error("Olympus UI -> could not create hotel view landing tables", e);
         }
 
         reload();
+    }
+
+    /* A database imported from Polaris already has the tables, with an empty scene and English slots: give it the same defaults. */
+    private static void seedUntouchedPolarisDefaults(Connection connection) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            int updated = statement.executeUpdate("UPDATE `" + SETTINGS_TABLE + "` SET left_url = '" + DEFAULT_LEFT_URL + "', right_url = '" + DEFAULT_RIGHT_URL + "', hall_of_fame_enabled = 1 "
+                    + "WHERE id = 1 AND background_url = '' AND left_url = '' AND right_url = '' AND drape_url = '' AND hall_of_fame_enabled = 0");
+            updated += statement.executeUpdate("UPDATE `" + SLOTS_TABLE + "` SET title = 'Bonus Bag ogni 120 crediti!', button_text = 'Compra crediti', progress = 0, progress_label = 'Mancano 120/120 crediti' WHERE id = 1 AND title = 'Bonus Bag II every 120 credits!'");
+            updated += statement.executeUpdate("UPDATE `" + SLOTS_TABLE + "` SET title = 'Benvenuto in Hotel', body = 'Scopri stanze, eventi e le ultime novità del catalogo.', button_text = 'Apri il Navigatore' WHERE id = 2 AND title = 'Welcome to the Hotel'");
+            updated += statement.executeUpdate("UPDATE `" + SLOTS_TABLE + "` SET title = 'Novità', body = 'Dai un''occhiata agli ultimi furni, offerte e attività.', button_text = 'Apri il Catalogo' WHERE id = 3 AND title = 'What''s new?'");
+            updated += statement.executeUpdate("UPDATE `" + SLOTS_TABLE + "` SET title = 'Conosci nuovi amici', body = 'Visita le stanze pubbliche e scopri la community.', button_text = 'Trova stanze' WHERE id = 4 AND title = 'Meet new friends'");
+            updated += statement.executeUpdate("UPDATE `" + SLOTS_TABLE + "` SET title = 'Serve aiuto?', body = 'Leggi la guida dell''Hotel per capire come funziona tutto.', button_text = 'Apri l''Aiuto' WHERE id = 5 AND title = 'Need help?'");
+
+            if (updated > 0) LOGGER.info("Olympus UI -> hotel view landing defaults applied ({} rows).", updated);
+        }
     }
 
     public static Scene getScene() {
