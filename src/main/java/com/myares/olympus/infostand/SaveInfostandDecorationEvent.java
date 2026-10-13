@@ -2,7 +2,7 @@ package com.myares.olympus.infostand;
 
 import com.eu.habbo.messages.incoming.MessageHandler;
 
-/* Octane's RoomUnitBackgroundComposer: background, stand, overlay, card background, border. */
+/* Olympus-UI's RoomUnitBackgroundComposer: background, stand, overlay, card background, border. */
 public class SaveInfostandDecorationEvent extends MessageHandler {
     @Override
     public void handle() throws Exception {

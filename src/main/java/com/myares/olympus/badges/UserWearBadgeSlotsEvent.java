@@ -9,7 +9,7 @@ import com.eu.habbo.messages.outgoing.users.UserBadgesComposer;
 import java.util.ArrayList;
 
 /**
- * Stock UserWearBadgeEvent reads exactly 5 (slot, code) pairs. The Octane client
+ * Stock UserWearBadgeEvent reads exactly 5 (slot, code) pairs. The Olympus-UI client
  * sends one pair per slot it shows (user.badges.max.slots), so the count comes
  * from hotel.badges.max.slots and stops when the packet runs out.
  */

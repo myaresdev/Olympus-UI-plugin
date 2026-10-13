@@ -10,7 +10,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 
 /**
- * Octane shows the housekeeping button only to ranks whose permission map carries
+ * Olympus-UI shows the housekeeping button only to ranks whose permission map carries
  * acc_housekeeping = 1. Stock Arcturus has no such column, so add it disabled for
  * every rank: Rank.load() picks up any acc_* column, and a hotel can enable it
  * per rank once a housekeeping backend exists.

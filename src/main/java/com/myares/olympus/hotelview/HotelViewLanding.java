@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Hotel view landing page: background/edge artwork, up to five promo slots and the Hall of Fame.
  * Ported from Polaris-Emulator's HotelViewManager (PR #512) so Arcturus answers the same packets
- * Octane already speaks (9409-9414). Editing is reserved to the staff rank that owns the other
+ * Olympus-UI already speaks (9409-9414). Editing is reserved to the staff rank that owns the other
  * Olympus tools ({@link WiredAccess#hasToolsRank}).
  */
 public final class HotelViewLanding {

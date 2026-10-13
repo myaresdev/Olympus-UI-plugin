@@ -31,7 +31,7 @@ import java.sql.Statement;
 public final class DiscordLinks {
     private static final Logger LOGGER = LoggerFactory.getLogger(DiscordLinks.class);
 
-    /* 53xx / 103xx: Olympus-only block, clear of every header upstream Octane uses (5111 and 10083+ are taken there). */
+    /* 53xx / 103xx: Olympus-only block, clear of every header upstream Olympus-UI uses (5111 and 10083+ are taken there). */
     public static final int DISCORD_LINK_REQUEST = 10300;
     public static final int DISCORD_UNLINK = 10301;
     public static final int DISCORD_STATUS_REQUEST = 10302;

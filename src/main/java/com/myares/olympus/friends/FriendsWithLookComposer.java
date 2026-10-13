@@ -12,7 +12,7 @@ import java.util.Collection;
 
 /**
  * Same wire format as FriendsComposer (header 3130). The stock composer blanks
- * the look of offline friends; the Octane friends dock shows offline avatars,
+ * the look of offline friends; the Olympus-UI friends dock shows offline avatars,
  * so the look is always sent.
  */
 public class FriendsWithLookComposer extends MessageComposer {

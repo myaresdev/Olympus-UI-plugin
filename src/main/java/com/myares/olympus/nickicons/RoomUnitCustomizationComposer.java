@@ -7,7 +7,7 @@ import com.eu.habbo.messages.outgoing.Outgoing;
 import com.myares.olympus.infostand.InfostandDecoration;
 
 /**
- * Arcturus' RoomUserDataComposer plus the trailing block Octane's RoomUnitInfoParser reads when
+ * Arcturus' RoomUserDataComposer plus the trailing block Olympus-UI's RoomUnitInfoParser reads when
  * bytes remain: infostand decoration, nick icon, prefix strings (none), display order and border.
  * This is the only room packet whose Arcturus dialect still carries them, so it doubles as the
  * "icon/decoration changed" broadcast.

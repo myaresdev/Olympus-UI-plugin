@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * USER_NICK_ICONS (7004): the icon catalog with ownership flags, then the display order and the
- * prefix block Octane reads when bytes remain. Prefixes are not served here, so both prefix lists
+ * prefix block Olympus-UI reads when bytes remain. Prefixes are not served here, so both prefix lists
  * are empty and the custom-prefix prices are zero.
  */
 public class UserNickIconsComposer extends MessageComposer {

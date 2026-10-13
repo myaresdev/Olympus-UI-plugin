@@ -14,8 +14,8 @@ import java.sql.SQLException;
 import java.sql.Statement;
 
 /**
- * The infostand decoration Octane's "Personalizza identità" window picks (background, stand,
- * overlay, card background, border). Octane sends it as packet 1031 and expects it back in the
+ * The infostand decoration Olympus-UI's "Personalizza identità" window picks (background, stand,
+ * overlay, card background, border). Olympus-UI sends it as packet 1031 and expects it back in the
  * RoomUserData trailing block; Arcturus knows neither, so the plugin stores it per user and
  * {@link NickIcons#syncRoom} rebroadcasts it to the room.
  */
@@ -51,7 +51,7 @@ public final class InfostandDecoration {
     private InfostandDecoration() {
     }
 
-    /* Octane uses null/0 for "default"; anything negative can only be a malformed packet. */
+    /* Olympus-UI uses null/0 for "default"; anything negative can only be a malformed packet. */
     static int sanitizeId(int id) {
         return Math.max(0, id);
     }

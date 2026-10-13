@@ -12,7 +12,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 
 /**
- * Octane's hand item window picks an item up through the stock `:handitem N`
+ * Olympus-UI's hand item window picks an item up through the stock `:handitem N`
  * command, the only channel Arcturus offers for one's own hand. Make sure the
  * command exists (its permission column and its chat keys) and, once, open it
  * to every rank: stock ships it closed for members. The seed is recorded in

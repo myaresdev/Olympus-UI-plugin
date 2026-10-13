@@ -23,10 +23,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Nick icons: a small catalog of animated icons shown next to the username (Octane ships them as
+ * Nick icons: a small catalog of animated icons shown next to the username (Olympus-UI ships them as
  * {@code user_custom/nick_icons/<key>.gif}). Arcturus has no notion of them, so the plugin owns the
  * catalog, the purchases, the active icon and the display order, and answers the 7015-7019 packets
- * Octane's "Personalizza identità" window speaks. Prefixes stay out of scope: the same payload
+ * Olympus-UI's "Personalizza identità" window speaks. Prefixes stay out of scope: the same payload
  * carries empty prefix lists so the window renders its tabs without hanging.
  */
 public final class NickIcons {
@@ -105,7 +105,7 @@ public final class NickIcons {
                             + "`enabled` TINYINT(1) NOT NULL DEFAULT 1, "
                             + "PRIMARY KEY (`id`), UNIQUE KEY `olympus_nick_icons_key` (`icon_key`)"
                             + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-                    // One row per gif shipped in octane/src/assets/images/user_custom/nick_icons, priced in duckets.
+                    // One row per gif shipped in olympus-ui/src/assets/images/user_custom/nick_icons, priced in duckets.
                     statement.executeUpdate("INSERT INTO `" + CATALOG_TABLE + "` (icon_key, display_name, points, points_type) VALUES "
                             + "('1', 'Stella', 250, 0), ('2', 'Cuore', 250, 0), ('3', 'Fulmine', 250, 0), "
                             + "('4', 'Corona', 500, 0), ('5', 'Diamante', 500, 0), ('6', 'Fiamma', 500, 0)");

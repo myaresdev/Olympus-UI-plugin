@@ -16,7 +16,7 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * Octane gates its staff UI (mod tools, housekeeping, ...) on the permission map that
+ * Olympus-UI gates its staff UI (mod tools, housekeeping, ...) on the permission map that
  * Arcturus-Morningstar-Extended appends to UserPermissionsComposer; stock 3.5.x only sends
  * club level, rank level and the ambassador flag, so on this emulator every staff button
  * disappears. This outbound handler appends the missing block to that one packet:
