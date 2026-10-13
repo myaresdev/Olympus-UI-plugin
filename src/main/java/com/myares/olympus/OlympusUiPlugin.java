@@ -62,6 +62,12 @@ import com.myares.olympus.hotelview.HotelViewLandingResetVotesEvent;
 import com.myares.olympus.hotelview.HotelViewLandingSaveEvent;
 import com.myares.olympus.hotelview.HotelViewLandingSaveSceneEvent;
 import com.myares.olympus.hotelview.HotelViewLandingVoteEvent;
+import com.myares.olympus.nickicons.NickIcons;
+import com.myares.olympus.nickicons.PurchaseNickIconEvent;
+import com.myares.olympus.nickicons.RequestNickIconsEvent;
+import com.myares.olympus.nickicons.RequestPrefixesEvent;
+import com.myares.olympus.nickicons.SetActiveNickIconEvent;
+import com.myares.olympus.nickicons.SetDisplayOrderEvent;
 import com.myares.olympus.hotlooks.GetHotLooksEvent;
 import com.myares.olympus.hotlooks.HotLooks;
 import com.myares.olympus.inventory.RequestInventoryItemsDeleteEvent;
@@ -202,6 +208,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
     public void onHabboAddedToRoom(HabboAddedToRoomEvent event) {
         FurniStyleManager.sendRoomStyles(event.habbo, event.room);
         event.habbo.getClient().sendResponse(new WiredEnvironmentComposer());
+        NickIcons.onHabboAddedToRoom(event.habbo, event.room);
     }
 
     /* Fires before the room drops the leaver: the queue admits the next visitor once the slot is really free. */
@@ -374,6 +381,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         UserWordFilter.migrate();
         HotLooks.migrate();
         HotelViewLanding.migrate();
+        NickIcons.migrate();
         BattlePassManager.get().trackOnlineUsers();
         installPacketHandlers();
         startWebSocket();
@@ -445,6 +453,11 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, HotelViewLanding.LANDING_SAVE_SCENE, HotelViewLandingSaveSceneEvent.class);
             PacketOverrides.replaceHandler(packets, HotelViewLanding.LANDING_VOTE, HotelViewLandingVoteEvent.class);
             PacketOverrides.replaceHandler(packets, HotelViewLanding.LANDING_RESET_VOTES, HotelViewLandingResetVotesEvent.class);
+            PacketOverrides.replaceHandler(packets, NickIcons.REQUEST_PREFIXES, RequestPrefixesEvent.class);
+            PacketOverrides.replaceHandler(packets, NickIcons.REQUEST_NICK_ICONS, RequestNickIconsEvent.class);
+            PacketOverrides.replaceHandler(packets, NickIcons.PURCHASE_NICK_ICON, PurchaseNickIconEvent.class);
+            PacketOverrides.replaceHandler(packets, NickIcons.SET_ACTIVE_NICK_ICON, SetActiveNickIconEvent.class);
+            PacketOverrides.replaceHandler(packets, NickIcons.SET_DISPLAY_ORDER, SetDisplayOrderEvent.class);
 
             LOGGER.info("Olympus UI -> packets {}, {} and {}-{} registered, 8 stock handlers replaced.", REQUEST_FRIEND_ROOMS, DELETE_INVENTORY_ITEMS, MentionManager.REQUEST_MENTIONS, MentionManager.DELETE_MENTION);
         } catch (Exception e) {

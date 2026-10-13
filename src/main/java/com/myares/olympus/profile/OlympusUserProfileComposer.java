@@ -9,6 +9,7 @@ import com.eu.habbo.habbohotel.users.HabboInfo;
 import com.eu.habbo.messages.ServerMessage;
 import com.eu.habbo.messages.outgoing.MessageComposer;
 import com.eu.habbo.messages.outgoing.Outgoing;
+import com.myares.olympus.nickicons.NickIcons;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -91,13 +92,14 @@ public class OlympusUserProfileComposer extends MessageComposer {
         this.response.appendInt(0); // infostand stand
         this.response.appendInt(0); // infostand overlay
         this.response.appendInt(0); // card background
-        this.response.appendString(""); // nick icon
+        NickIcons.UserIcons nickIcons = NickIcons.load(this.habboInfo.getId());
+        this.response.appendString(nickIcons.activeIconKey());
         this.response.appendString(""); // prefix text
         this.response.appendString(""); // prefix color
         this.response.appendString(""); // prefix icon
         this.response.appendString(""); // prefix effect
         this.response.appendString(""); // prefix font
-        this.response.appendString("icon-prefix-name");
+        this.response.appendString(nickIcons.displayOrder);
         this.response.appendInt(this.loadTotalBadges());
 
         this.response.appendInt(onlineStatus(online, prefs.hideOnline, ownProfile));
