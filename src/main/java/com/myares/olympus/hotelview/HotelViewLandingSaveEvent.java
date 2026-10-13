@@ -63,6 +63,8 @@ public class HotelViewLandingSaveEvent extends MessageHandler {
             if (!parsed.isJsonObject()) return "{}";
 
             parsed.getAsJsonObject().remove("voteCounts");
+            parsed.getAsJsonObject().remove("goalProgress");
+            parsed.getAsJsonObject().remove("userVote");
             return parsed.toString();
         } catch (RuntimeException ignored) {
             return "{}";

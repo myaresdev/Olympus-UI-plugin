@@ -46,12 +46,16 @@ public final class HotelViewLanding {
     static final String SETTINGS_TABLE = "hotelview_landing_settings";
     static final String SLOTS_TABLE = "hotelview_landing_slots";
     static final String VOTES_TABLE = "hotelview_landing_votes";
+    static final String GOAL_REWARDS_TABLE = "hotelview_landing_goal_rewards";
     static final int MAX_SLOTS = 5;
     private static final String DEFAULT_LEFT_URL = "${images.url}/reception/it.png";
     private static final String DEFAULT_RIGHT_URL = "${images.url}/reception/sg_right.png";
 
     private static final long REFRESH_COALESCE_MS = 1000L;
+    private static final long GOAL_REFRESH_MS = 60_000L;
     private static final AtomicBoolean REFRESH_SCHEDULED = new AtomicBoolean(false);
+    private static final AtomicBoolean GOAL_REFRESH_STARTED = new AtomicBoolean(false);
+    private static volatile String goalSignature = "";
 
     private static volatile Scene scene = Scene.EMPTY;
     private static volatile List<Slot> slots = Collections.emptyList();
@@ -224,12 +228,70 @@ public final class HotelViewLanding {
                 }
                 LOGGER.info("Olympus UI -> table {} created.", VOTES_TABLE);
             }
+
+            if (!SchemaSupport.tableExists(connection, GOAL_REWARDS_TABLE)) {
+                try (Statement statement = connection.createStatement()) {
+                    statement.executeUpdate("CREATE TABLE `" + GOAL_REWARDS_TABLE + "` ("
+                            + "`slot_id` TINYINT UNSIGNED NOT NULL, "
+                            + "`user_id` INT UNSIGNED NOT NULL, "
+                            + "`rewarded_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                            + "PRIMARY KEY (`slot_id`, `user_id`)"
+                            + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+                }
+                LOGGER.info("Olympus UI -> table {} created.", GOAL_REWARDS_TABLE);
+            }
             seedUntouchedPolarisDefaults(connection);
         } catch (SQLException e) {
             LOGGER.error("Olympus UI -> could not create hotel view landing tables", e);
         }
 
         reload();
+        goalSignature = goalSignatureOf(slots);
+        startGoalRefresh();
+    }
+
+    /* Hotel-wide goal metrics (respects, online time...) change outside the landing packets, so the
+       cached slots are re-read every minute and pushed only when a goal's progress actually moved. */
+    private static void startGoalRefresh() {
+        if (!GOAL_REFRESH_STARTED.compareAndSet(false, true)) return;
+
+        Emulator.getThreading().run(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (hasActiveGoal(slots)) {
+                        reload();
+                        String signature = goalSignatureOf(slots);
+                        if (!signature.equals(goalSignature)) {
+                            goalSignature = signature;
+                            broadcast();
+                        }
+                        awardCompletedGoals(Emulator.getGameEnvironment().getHabboManager().getOnlineHabbos().values());
+                    }
+                } catch (RuntimeException e) {
+                    LOGGER.warn("Olympus UI -> community goal refresh failed", e);
+                } finally {
+                    Emulator.getThreading().run(this, GOAL_REFRESH_MS);
+                }
+            }
+        }, GOAL_REFRESH_MS);
+    }
+
+    private static boolean hasActiveGoal(List<Slot> current) {
+        for (Slot slot : current) {
+            if (slot.enabled && "communitygoal".equals(slot.type) && getGoal(slot.configJson) != null) return true;
+        }
+        return false;
+    }
+
+    private static String goalSignatureOf(List<Slot> current) {
+        StringBuilder builder = new StringBuilder();
+        for (Slot slot : current) {
+            if (!"communitygoal".equals(slot.type)) continue;
+            JsonObject config = parseObject(slot.configJson);
+            builder.append(slot.id).append('=').append(config != null && config.has("goalProgress") ? config.get("goalProgress").getAsLong() : -1).append(';');
+        }
+        return builder.toString();
     }
 
     /* A database imported from Polaris already has the tables, with an empty scene and English slots: give it the same defaults. */
@@ -255,6 +317,7 @@ public final class HotelViewLanding {
         if (habbo == null || habbo.getClient() == null) return;
 
         habbo.getClient().sendResponse(new HotelViewLandingComposer(canEdit(habbo), scene, getSlotsForUser(habbo.getHabboInfo().getId())));
+        awardCompletedGoals(Collections.singletonList(habbo));
     }
 
     public static List<Slot> getSlotsForUser(int userId) {
@@ -336,7 +399,7 @@ public final class HotelViewLanding {
                             value(set.getString("link")),
                             set.getInt("progress"),
                             value(set.getString("progress_label")),
-                            withRuntimeConfig(connection, type, withVoteCounts(value(set.getString("config_json")), voteCounts.get(id)))));
+                            withGoalProgress(connection, id, type, withRuntimeConfig(connection, type, withVoteCounts(value(set.getString("config_json")), voteCounts.get(id))))));
                 }
             }
         } catch (SQLException e) {
@@ -434,9 +497,12 @@ public final class HotelViewLanding {
         if (slotId < 1 || slotId > MAX_SLOTS || findCommunityGoal(slotId) == null) return false;
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
-             PreparedStatement statement = connection.prepareStatement("DELETE FROM `" + VOTES_TABLE + "` WHERE slot_id = ?")) {
+             PreparedStatement statement = connection.prepareStatement("DELETE FROM `" + VOTES_TABLE + "` WHERE slot_id = ?");
+             PreparedStatement rewards = connection.prepareStatement("DELETE FROM `" + GOAL_REWARDS_TABLE + "` WHERE slot_id = ?")) {
             statement.setInt(1, slotId);
             statement.executeUpdate();
+            rewards.setInt(1, slotId);
+            rewards.executeUpdate();
             reload();
             broadcast();
             return true;
@@ -567,8 +633,115 @@ public final class HotelViewLanding {
     }
 
     private static void awardVoteRewards(Habbo habbo, String configJson, int optionId) {
-        JsonObject option = getVoteOption(configJson, optionId);
-        if (option == null) return;
+        giveReward(habbo, getVoteOption(configJson, optionId));
+    }
+
+    private static JsonObject parseObject(String json) {
+        try {
+            JsonElement parsed = JsonParser.parseString(json);
+            return parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    /* goal: { metric, target, endsAt?, reward?: { badgeCode?, furniId?, currencyType?, currencyAmount? } } */
+    static JsonObject getGoal(String configJson) {
+        JsonObject config = parseObject(configJson);
+        if (config == null || !config.has("goal") || !config.get("goal").isJsonObject()) return null;
+
+        JsonObject goal = config.getAsJsonObject("goal");
+        return goal.has("metric") && getPositiveInt(goal, "target") > 0 ? goal : null;
+    }
+
+    private static String withGoalProgress(Connection connection, int slotId, String type, String configJson) {
+        if (!"communitygoal".equals(type)) return configJson;
+
+        JsonObject goal = getGoal(configJson);
+        JsonObject config = parseObject(configJson);
+        if (goal == null || config == null) return configJson;
+
+        config.addProperty("goalProgress", loadGoalProgress(connection, slotId, value(goal.get("metric").getAsString())));
+        return config.toString();
+    }
+
+    private static long loadGoalProgress(Connection connection, int slotId, String metric) {
+        String query;
+        switch (metric) {
+            case "respects": query = "SELECT COALESCE(SUM(respects_received), 0) FROM users_settings"; break;
+            case "online_hours": query = "SELECT COALESCE(SUM(online_time), 0) DIV 3600 FROM users_settings"; break;
+            case "achievement_score": query = "SELECT COALESCE(SUM(achievement_score), 0) FROM users_settings"; break;
+            case "members": query = "SELECT COUNT(*) FROM users"; break;
+            case "votes": query = "SELECT COUNT(*) FROM `" + VOTES_TABLE + "` WHERE slot_id = " + slotId; break;
+            case "online_now": return Emulator.getGameEnvironment().getHabboManager().getOnlineCount();
+            default: return 0L;
+        }
+
+        try (PreparedStatement statement = connection.prepareStatement(query);
+             ResultSet set = statement.executeQuery()) {
+            return set.next() ? Math.max(0L, set.getLong(1)) : 0L;
+        } catch (SQLException e) {
+            LOGGER.warn("Olympus UI -> community goal metric {} could not be read", metric, e);
+            return 0L;
+        }
+    }
+
+    private static boolean isGoalComplete(Slot slot) {
+        JsonObject goal = getGoal(slot.configJson);
+        JsonObject config = parseObject(slot.configJson);
+        if (goal == null || config == null || !config.has("goalProgress")) return false;
+        if (config.get("goalProgress").getAsLong() < getPositiveInt(goal, "target")) return false;
+
+        if (goal.has("endsAt")) {
+            try {
+                if (Instant.parse(goal.get("endsAt").getAsString()).isBefore(Instant.now())) return false;
+            } catch (RuntimeException ignored) {
+            }
+        }
+        return true;
+    }
+
+    /* Completed goals pay their reward once per user: to the voters when the goal has a vote, otherwise
+       to everybody who is online or opens the hotel view while the goal is complete. */
+    private static void awardCompletedGoals(Iterable<Habbo> habbos) {
+        List<Slot> completed = new ArrayList<>();
+        for (Slot slot : slots) {
+            if (slot.enabled && "communitygoal".equals(slot.type) && isGoalComplete(slot) && getGoal(slot.configJson).has("reward")) completed.add(slot);
+        }
+        if (completed.isEmpty()) return;
+
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
+             PreparedStatement insert = connection.prepareStatement("INSERT IGNORE INTO `" + GOAL_REWARDS_TABLE + "` (slot_id, user_id) VALUES (?, ?)");
+             PreparedStatement voted = connection.prepareStatement("SELECT 1 FROM `" + VOTES_TABLE + "` WHERE slot_id = ? AND user_id = ?")) {
+            for (Habbo habbo : habbos) {
+                if (habbo == null || habbo.getClient() == null) continue;
+                int userId = habbo.getHabboInfo().getId();
+
+                for (Slot slot : completed) {
+                    JsonObject config = parseObject(slot.configJson);
+                    if (config != null && config.has("voteOptions")) {
+                        voted.setInt(1, slot.id);
+                        voted.setInt(2, userId);
+                        try (ResultSet set = voted.executeQuery()) {
+                            if (!set.next()) continue;
+                        }
+                    }
+
+                    insert.setInt(1, slot.id);
+                    insert.setInt(2, userId);
+                    if (insert.executeUpdate() == 1) {
+                        giveReward(habbo, getGoal(slot.configJson).getAsJsonObject("reward"));
+                        habbo.alert("Obiettivo di comunità raggiunto: " + slot.title + "! La tua ricompensa è stata consegnata.");
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> failed to award community goal rewards", e);
+        }
+    }
+
+    private static void giveReward(Habbo habbo, JsonObject option) {
+        if (option == null || habbo == null) return;
 
         String badgeCode = option.has("badgeCode") ? value(option.get("badgeCode").getAsString()).trim() : "";
         if (!badgeCode.isEmpty()) habbo.addBadge(badgeCode);
@@ -647,6 +820,7 @@ public final class HotelViewLanding {
             JsonObject config = parsed.getAsJsonObject();
             config.remove("userVote");
             config.remove("voteCounts");
+            config.remove("goalProgress");
             return config.toString();
         } catch (RuntimeException ignored) {
             return configJson;
