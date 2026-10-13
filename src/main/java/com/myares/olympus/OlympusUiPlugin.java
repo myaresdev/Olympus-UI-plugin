@@ -62,6 +62,8 @@ import com.myares.olympus.hotelview.HotelViewLandingResetVotesEvent;
 import com.myares.olympus.hotelview.HotelViewLandingSaveEvent;
 import com.myares.olympus.hotelview.HotelViewLandingSaveSceneEvent;
 import com.myares.olympus.hotelview.HotelViewLandingVoteEvent;
+import com.myares.olympus.infostand.InfostandDecoration;
+import com.myares.olympus.infostand.SaveInfostandDecorationEvent;
 import com.myares.olympus.nickicons.NickIcons;
 import com.myares.olympus.nickicons.PurchaseNickIconEvent;
 import com.myares.olympus.nickicons.RequestNickIconsEvent;
@@ -382,6 +384,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         HotLooks.migrate();
         HotelViewLanding.migrate();
         NickIcons.migrate();
+        InfostandDecoration.migrate();
         BattlePassManager.get().trackOnlineUsers();
         installPacketHandlers();
         startWebSocket();
@@ -458,6 +461,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, NickIcons.PURCHASE_NICK_ICON, PurchaseNickIconEvent.class);
             PacketOverrides.replaceHandler(packets, NickIcons.SET_ACTIVE_NICK_ICON, SetActiveNickIconEvent.class);
             PacketOverrides.replaceHandler(packets, NickIcons.SET_DISPLAY_ORDER, SetDisplayOrderEvent.class);
+            PacketOverrides.replaceHandler(packets, InfostandDecoration.SAVE_DECORATION, SaveInfostandDecorationEvent.class);
 
             LOGGER.info("Olympus UI -> packets {}, {} and {}-{} registered, 8 stock handlers replaced.", REQUEST_FRIEND_ROOMS, DELETE_INVENTORY_ITEMS, MentionManager.REQUEST_MENTIONS, MentionManager.DELETE_MENTION);
         } catch (Exception e) {

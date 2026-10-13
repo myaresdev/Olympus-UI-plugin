@@ -4,6 +4,7 @@ import com.eu.habbo.Emulator;
 import com.eu.habbo.habbohotel.rooms.Room;
 import com.eu.habbo.habbohotel.users.Habbo;
 import com.myares.olympus.db.SchemaSupport;
+import com.myares.olympus.infostand.InfostandDecoration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -328,18 +329,19 @@ public final class NickIcons {
         send(habbo);
     }
 
-    /* Tell the whole room what to show next to this user's name. */
+    /* Tell the whole room what to show next to this user's name and on their infostand. */
     public static void syncRoom(Habbo habbo) {
         Room room = habbo.getHabboInfo().getCurrentRoom();
         if (room == null || habbo.getRoomUnit() == null) return;
 
-        room.sendComposer(new RoomUnitCustomizationComposer(habbo, load(habbo.getHabboInfo().getId())).compose());
+        int userId = habbo.getHabboInfo().getId();
+        room.sendComposer(new RoomUnitCustomizationComposer(habbo, load(userId), InfostandDecoration.load(userId)).compose());
     }
 
     /**
-     * On room enter the stock composers describe the users without icons (the Arcturus dialect of
-     * RoomUsersComposer has no slot for them). Once the client has the units, send every icon in
-     * the room to the newcomer and the newcomer's icon to everyone.
+     * On room enter the stock composers describe the users without icons or infostand decoration
+     * (the Arcturus dialect of RoomUsersComposer has no slot for them). Once the client has the
+     * units, send every customisation in the room to the newcomer and the newcomer's to everyone.
      */
     public static void onHabboAddedToRoom(Habbo habbo, Room room) {
         if (habbo == null || room == null) return;
@@ -350,10 +352,12 @@ public final class NickIcons {
             for (Habbo other : room.getHabbos()) {
                 if (other == habbo || other.getRoomUnit() == null) continue;
 
-                UserIcons icons = load(other.getHabboInfo().getId());
-                if (icons.activeId == 0 && DEFAULT_DISPLAY_ORDER.equals(icons.displayOrder)) continue;
+                int otherId = other.getHabboInfo().getId();
+                UserIcons icons = load(otherId);
+                InfostandDecoration.Decoration decoration = InfostandDecoration.load(otherId);
+                if (icons.activeId == 0 && DEFAULT_DISPLAY_ORDER.equals(icons.displayOrder) && decoration.isDefault()) continue;
 
-                habbo.getClient().sendResponse(new RoomUnitCustomizationComposer(other, icons));
+                habbo.getClient().sendResponse(new RoomUnitCustomizationComposer(other, icons, decoration));
             }
 
             syncRoom(habbo);
