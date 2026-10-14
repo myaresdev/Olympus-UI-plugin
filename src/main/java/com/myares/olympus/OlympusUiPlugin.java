@@ -37,7 +37,9 @@ import com.eu.habbo.plugin.events.users.UserTalkEvent;
 import com.myares.olympus.attachments.SaveVoiceMessageEvent;
 import com.myares.olympus.attachments.SendChatGifEvent;
 import com.myares.olympus.badges.BadgeInfo;
+import com.myares.olympus.badges.BadgeLeaderboard;
 import com.myares.olympus.badges.GetBadgeInfoEvent;
+import com.myares.olympus.badges.RequestBadgeLeaderboardEvent;
 import com.myares.olympus.badges.UserWearBadgeSlotsEvent;
 import com.myares.olympus.battlepass.BattlePassManager;
 import com.myares.olympus.battlepass.BattlePassMigration;
@@ -451,6 +453,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, OfficialRooms.GET_OFFICIAL_ROOMS, RequestOfficialRoomsEvent.class);
             PacketOverrides.replaceHandler(packets, ClubExtendConfirmEvent.HABBO_CLUB_EXTEND_CONFIRM, ClubExtendConfirmEvent.class);
             PacketOverrides.replaceHandler(packets, BadgeInfo.GET_BADGE_INFO, GetBadgeInfoEvent.class);
+            PacketOverrides.replaceHandler(packets, BadgeLeaderboard.GET_BADGE_LEADERBOARD, RequestBadgeLeaderboardEvent.class);
             PacketOverrides.replaceHandler(packets, HotelViewLanding.LANDING_REQUEST, HotelViewLandingRequestEvent.class);
             PacketOverrides.replaceHandler(packets, HotelViewLanding.LANDING_SAVE, HotelViewLandingSaveEvent.class);
             PacketOverrides.replaceHandler(packets, HotelViewLanding.LANDING_SAVE_SCENE, HotelViewLandingSaveSceneEvent.class);
