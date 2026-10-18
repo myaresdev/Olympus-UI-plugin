@@ -138,6 +138,13 @@ import com.myares.olympus.wordfilter.ChatMasking;
 import com.myares.olympus.wordfilter.GetCustomFilterEvent;
 import com.myares.olympus.wordfilter.RemoveCustomFilterWordEvent;
 import com.myares.olympus.wordfilter.UserWordFilter;
+import com.myares.olympus.wheel.WheelAdminGetPrizesEvent;
+import com.myares.olympus.wheel.WheelAdminSavePrizesEvent;
+import com.myares.olympus.wheel.WheelBuySpinEvent;
+import com.myares.olympus.wheel.WheelManager;
+import com.myares.olympus.wheel.WheelMigration;
+import com.myares.olympus.wheel.WheelOpenEvent;
+import com.myares.olympus.wheel.WheelSpinEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -355,6 +362,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         if (event.habbo != null) {
             MentionManager.get().forgetPreferences(event.habbo.getHabboInfo().getId());
             UserWordFilter.forget(event.habbo.getHabboInfo().getId());
+            WheelManager.get().forget(event.habbo.getHabboInfo().getId());
             BattlePassManager.get().onDisconnect(event.habbo);
             RoomQueue.leave(event.habbo, false);
             RoomQueue.onSlotFreed(event.habbo.getHabboInfo().getCurrentRoom());
@@ -383,6 +391,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         ProfilePrefs.migrate();
         UserBlocks.migrate();
         UserWordFilter.migrate();
+        WheelMigration.run();
         HotLooks.migrate();
         HotelViewLanding.migrate();
         NickIcons.migrate();
@@ -439,6 +448,11 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, SaveChatPreferencesEvent.HEADER, SaveChatPreferencesEvent.class);
             PacketOverrides.replaceHandler(packets, SaveOnlineIndicatorPreferenceEvent.HEADER, SaveOnlineIndicatorPreferenceEvent.class);
             PacketOverrides.replaceHandler(packets, SaveWiredMenuSettingsEvent.HEADER, SaveWiredMenuSettingsEvent.class);
+            PacketOverrides.replaceHandler(packets, WheelManager.WHEEL_OPEN, WheelOpenEvent.class);
+            PacketOverrides.replaceHandler(packets, WheelManager.WHEEL_SPIN, WheelSpinEvent.class);
+            PacketOverrides.replaceHandler(packets, WheelManager.WHEEL_BUY_SPIN, WheelBuySpinEvent.class);
+            PacketOverrides.replaceHandler(packets, WheelManager.WHEEL_ADMIN_GET_PRIZES, WheelAdminGetPrizesEvent.class);
+            PacketOverrides.replaceHandler(packets, WheelManager.WHEEL_ADMIN_SAVE_PRIZES, WheelAdminSavePrizesEvent.class);
             PacketOverrides.replaceHandler(packets, UserWordFilter.GET_CUSTOM_FILTER, GetCustomFilterEvent.class);
             PacketOverrides.replaceHandler(packets, UserWordFilter.ADD_CUSTOM_FILTER_WORD, AddCustomFilterWordEvent.class);
             PacketOverrides.replaceHandler(packets, UserWordFilter.REMOVE_CUSTOM_FILTER_WORD, RemoveCustomFilterWordEvent.class);

@@ -68,6 +68,7 @@ JUnit sulle componenti pure: whitelist Origin, mascheramento chat, stato coda st
 | **Identità** | 7011 · 7015-7019 | Nick icon: catalogo, acquisto, attivazione, ordine di visualizzazione, prefissi; ritrasmesse in `RoomUnitCustomization`. |
 | **Infostand** | 1031 | Decorazione (sfondo, pedana, overlay, card, bordo) salvata per utente e ritrasmessa con la nick icon. |
 | **Battle Pass** | `BattlePassManager` | Stagioni, tier, progresso per utente, riscatto premi (badge, furni, valuta); migrazione propria. |
+| **Ruota della fortuna** | 9301-9305 · 9401-9404 | `WheelManager`: premi pesati da `wheel_prizes` (crediti, punti, furni, badge, giri extra, nulla), un giro gratuito al giorno (`wheel.free_spins_per_day`), giri extra a pagamento (`wheel.spin_cost`, `wheel.spin_cost_type`, `-1` = crediti), ultimi 50 vincitori, editor premi in client dietro `acc_wheeladmin`; migrazione propria. |
 | **Camera** | 1982… | Foto e miniature stanza su file (`RoomPictureFile`, `RoomThumbnailFile`), servite dall'asset server. |
 | **Discord** | 10300… | OAuth2: scambio del `code` con Discord, salvataggio dell'id, stato, scollegamento. |
 | **Comandi** | `AvailableCommandsComposer` | Elenco dei comandi disponibili all'utente. |
@@ -148,6 +149,7 @@ JUnit on pure components: Origin whitelist, chat masking, room queue state, mark
 | **Identity** | 7011 · 7015-7019 | Nick icons: catalog, purchase, enable, display order, prefixes; rebroadcast in `RoomUnitCustomization`. |
 | **Infostand** | 1031 | Decoration (background, platform, overlay, card, border) saved per user and rebroadcast with the nick icon. |
 | **Battle Pass** | `BattlePassManager` | Seasons, tiers, per-user progress, reward claim (badges, furni, currency); own migration. |
+| **Fortune wheel** | 9301-9305 · 9401-9404 | `WheelManager`: weighted prizes from `wheel_prizes` (credits, points, furni, badge, extra spins, nothing), one free spin per day (`wheel.free_spins_per_day`), paid extra spins (`wheel.spin_cost`, `wheel.spin_cost_type`, `-1` = credits), last 50 winners, in-client prize editor behind `acc_wheeladmin`; own migration. |
 | **Camera** | 1982… | Room photos and thumbnails on disk (`RoomPictureFile`, `RoomThumbnailFile`), served by the asset server. |
 | **Discord** | 10300… | OAuth2: `code` exchange with Discord, id storage, status, unlink. |
 | **Commands** | `AvailableCommandsComposer` | List of commands available to the user. |
