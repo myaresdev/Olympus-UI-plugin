@@ -122,6 +122,7 @@ import com.myares.olympus.rooms.queue.RequestRoomLoadQueueEvent;
 import com.myares.olympus.rooms.queue.RoomQueue;
 import com.myares.olympus.session.DisconnectReasonComposer;
 import com.myares.olympus.session.DisconnectReasons;
+import com.myares.olympus.ui.UiHttpServer;
 import com.myares.olympus.wardrobe.SaveWardrobeUnlimitedEvent;
 import com.myares.olympus.websocket.WebSocketServer;
 import com.myares.olympus.wired.WiredAccess;
@@ -182,6 +183,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
     private static final long MENTION_DELAY_MS = 200;
 
     private WebSocketServer webSocketServer;
+    private UiHttpServer uiHttpServer;
 
     @Override
     public void onEnable() {
@@ -195,6 +197,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
 
     @Override
     public void onDisable() {
+        stopUiServer();
         stopWebSocket();
     }
 
@@ -288,6 +291,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
     @EventHandler
     public void onStartShutdown(EmulatorStartShutdownEvent event) {
         DisconnectReasons.sendToEveryone(DisconnectReasonComposer.HOTEL_CLOSED);
+        stopUiServer();
         stopWebSocket();
     }
 
@@ -317,6 +321,9 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
     public void onConfigUpdated(EmulatorConfigUpdatedEvent event) {
         if (webSocketServer != null) {
             webSocketServer.reloadConfig(Emulator.getConfig());
+        }
+        if (uiHttpServer != null) {
+            uiHttpServer.reloadConfig(Emulator.getConfig());
         }
     }
 
@@ -399,6 +406,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         BattlePassManager.get().trackOnlineUsers();
         installPacketHandlers();
         startWebSocket();
+        startUiServer();
     }
 
     private void installPacketHandlers() {
@@ -500,6 +508,28 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         if (webSocketServer != null) {
             webSocketServer.stop();
             webSocketServer = null;
+        }
+    }
+
+    private void startUiServer() {
+        stopUiServer();
+
+        GameServer gameServer = Emulator.getGameServer();
+        UiHttpServer server = new UiHttpServer();
+        server.onWhitelistChanged(() -> {
+            if (webSocketServer != null) {
+                webSocketServer.reloadConfig(Emulator.getConfig());
+            }
+        });
+        if (server.start(Emulator.getConfig(), gameServer.getBossGroup(), gameServer.getWorkerGroup())) {
+            uiHttpServer = server;
+        }
+    }
+
+    private void stopUiServer() {
+        if (uiHttpServer != null) {
+            uiHttpServer.stop();
+            uiHttpServer = null;
         }
     }
 }

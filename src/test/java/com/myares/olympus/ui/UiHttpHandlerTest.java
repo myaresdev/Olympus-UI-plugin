@@ -1,0 +1,165 @@
+package com.myares.olympus.ui;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.handler.codec.http.DefaultFullHttpRequest;
+import io.netty.handler.codec.http.FullHttpRequest;
+import io.netty.handler.codec.http.FullHttpResponse;
+import io.netty.handler.codec.http.HttpHeaderNames;
+import io.netty.handler.codec.http.HttpMethod;
+import io.netty.handler.codec.http.HttpVersion;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public class UiHttpHandlerTest {
+    private static final String TOKEN = "testtoken";
+
+    @Rule
+    public TemporaryFolder temp = new TemporaryFolder();
+
+    private File uiDir;
+    private UiHttpHandler handler;
+
+    @Before
+    public void setUp() throws IOException {
+        uiDir = temp.newFolder("ui");
+        write(new File(uiDir, "index.html"), "<html>app</html>");
+        write(new File(uiDir, "assets/app.js"), "console.log(1)");
+        File assets = temp.newFolder("nitro-assets");
+        write(new File(assets, "gamedata/FurnitureData.json"), "{}");
+        File camera = temp.newFolder("camera");
+        write(new File(camera, "1_1.png"), "png");
+        write(new File(temp.getRoot(), "secret.txt"), "secret");
+
+        UiSettings settings = new UiSettings(true, "0.0.0.0", 3000, uiDir, assets, "", 2096, "", camera, null, null);
+        SetupStore store = new SetupStore(new File(uiDir, "configuration"));
+        SetupApi api = new SetupApi(store, new SetupAuthorization(TOKEN), settings, false, host -> { });
+        handler = new UiHttpHandler(api, settings);
+    }
+
+    @Test
+    public void servesTheSiteWithSpaFallbackAndNoTraversal() {
+        assertEquals(200, status(get("/")));
+        assertEquals("text/html; charset=utf-8", header(get("/"), HttpHeaderNames.CONTENT_TYPE));
+        assertEquals("console.log(1)", body(get("/assets/app.js")));
+        assertEquals("public, max-age=3600", header(get("/assets/app.js"), HttpHeaderNames.CACHE_CONTROL));
+        assertEquals("<html>app</html>", body(get("/room/12")));
+        assertEquals("no-store", header(get("/room/12"), HttpHeaderNames.CACHE_CONTROL));
+        assertEquals(404, status(get("/assets/missing.js")));
+        assertEquals(404, status(get("/../secret.txt")));
+        assertEquals(404, status(get("/assets/%2e%2e/%2e%2e/secret.txt")));
+    }
+
+    @Test
+    public void servesAssetsAndUserContentFromTheirOwnFolders() {
+        assertEquals("{}", body(get("/nitro-assets/gamedata/FurnitureData.json")));
+        assertEquals("png", body(get("/usercontent/camera/1_1.png")));
+        assertEquals(404, status(get("/usercontent/camera/thumbnail/1.png")));
+        assertEquals(404, status(get("/usercontent/voice/a.webm")));
+        assertEquals(404, status(get("/nitro-assets/../secret.txt")));
+    }
+
+    @Test
+    public void proposesTheConfigUntilSetupIsSavedThenServesTheSavedOne() {
+        FullHttpResponse proposal = get("/configuration/renderer-config.json");
+        JsonObject renderer = JsonParser.parseString(body(proposal)).getAsJsonObject();
+        assertEquals("no-store", header(proposal, HttpHeaderNames.CACHE_CONTROL));
+        assertFalse(renderer.get(ConfigTemplates.SETUP_COMPLETED).getAsBoolean());
+        assertEquals("ws://hotel.test:2096", renderer.get("socket.url").getAsString());
+        assertEquals("http://hotel.test:3000/nitro-assets/bundled", renderer.get("asset.url").getAsString());
+
+        JsonObject state = JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject();
+        assertFalse(state.get("completed").getAsBoolean());
+        assertFalse(state.get("loopback").getAsBoolean());
+        assertTrue(state.get("writable").getAsBoolean());
+        assertFalse(state.getAsJsonObject("assets").get("present").getAsBoolean());
+
+        String payload = "{\"renderer\":{\"socket.url\":\"wss://custom:2096\"},\"ui\":{\"hotel.name\":\"Testhotel\"}}";
+        assertEquals(403, status(post("/api/setup", payload, null)));
+        assertEquals(403, status(post("/api/setup", payload, "wrong")));
+        assertEquals(200, status(post("/api/setup", payload, TOKEN)));
+        assertEquals(400, status(post("/api/setup", "{not json", TOKEN)));
+
+        JsonObject saved = JsonParser.parseString(body(get("/configuration/renderer-config.json"))).getAsJsonObject();
+        assertTrue(saved.get(ConfigTemplates.SETUP_COMPLETED).getAsBoolean());
+        assertEquals("wss://custom:2096", saved.get("socket.url").getAsString());
+        assertEquals("http://hotel.test:3000/nitro-assets/bundled", saved.get("asset.url").getAsString());
+        JsonObject ui = JsonParser.parseString(body(get("/configuration/ui-config.json"))).getAsJsonObject();
+        assertEquals("Testhotel", ui.get("hotel.name").getAsString());
+        assertTrue(new File(uiDir, "configuration/" + SetupStore.SETUP_FILE).isFile());
+
+        assertEquals(200, status(post("/api/setup/reset", "", TOKEN)));
+        assertFalse(JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject().get("completed").getAsBoolean());
+    }
+
+    @Test
+    public void unknownApiAndWrongMethodsAreRejected() {
+        assertEquals(404, status(get("/api/nope")));
+        assertEquals(405, status(post("/assets/app.js", "", null)));
+        assertEquals(204, status(request(HttpMethod.OPTIONS, "/api/setup", "", null)));
+        FullHttpResponse head = request(HttpMethod.HEAD, "/assets/app.js", "", null);
+        assertEquals(200, status(head));
+        assertEquals("", body(head));
+        assertEquals("14", header(head, HttpHeaderNames.CONTENT_LENGTH));
+    }
+
+    @Test
+    public void clientRoutesHaveNoExtensionAndFallBackToTheSpa() {
+        assertFalse(UiHttpHandler.lastSegmentHasExtension("/"));
+        assertFalse(UiHttpHandler.lastSegmentHasExtension("/setup"));
+        assertFalse(UiHttpHandler.lastSegmentHasExtension("/room/1.5/view"));
+        assertTrue(UiHttpHandler.lastSegmentHasExtension("/assets/index-1a2b.js"));
+        assertTrue(UiHttpHandler.lastSegmentHasExtension("/favicon.ico"));
+    }
+
+    private FullHttpResponse get(String uri) {
+        return request(HttpMethod.GET, uri, "", null);
+    }
+
+    private FullHttpResponse post(String uri, String body, String token) {
+        return request(HttpMethod.POST, uri, body, token);
+    }
+
+    private FullHttpResponse request(HttpMethod method, String uri, String body, String token) {
+        FullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, method, uri, Unpooled.copiedBuffer(body, StandardCharsets.UTF_8));
+        request.headers().set(HttpHeaderNames.HOST, "hotel.test:3000");
+        if (token != null) {
+            request.headers().set(SetupAuthorization.TOKEN_HEADER, token);
+        }
+        EmbeddedChannel channel = new EmbeddedChannel(handler);
+        channel.writeInbound(request);
+        FullHttpResponse response = channel.readOutbound();
+        channel.finish();
+        return response;
+    }
+
+    private static int status(FullHttpResponse response) {
+        return response.status().code();
+    }
+
+    private static String header(FullHttpResponse response, CharSequence name) {
+        return response.headers().get(name);
+    }
+
+    private static String body(FullHttpResponse response) {
+        return response.content().toString(StandardCharsets.UTF_8);
+    }
+
+    private static void write(File file, String content) throws IOException {
+        Files.createDirectories(file.getParentFile().toPath());
+        Files.write(file.toPath(), content.getBytes(StandardCharsets.UTF_8));
+    }
+}

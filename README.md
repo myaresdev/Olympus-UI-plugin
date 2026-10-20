@@ -30,6 +30,16 @@ Sostituisce `NitroWebsockets-3.2.jar`.
 - TLS automatico se esistono `ssl/cert.pem` e `ssl/privkey.pem`.
 - Pipeline dettagliata nella sezione in fondo al file.
 
+### Starter kit (server HTTP della UI)
+
+Package `com.myares.olympus.ui`. Con una cartella `ui/` accanto all'emulatore il plugin serve il client da solo: nessun web server, nessun CMS, nessun file di configurazione da scrivere a mano.
+
+- `UiHttpServer`: Netty su `olympus.ui.host:olympus.ui.port` (default `0.0.0.0:3000`), stessi event loop del websocket, bootstrap proprio, letture da disco su un pool dedicato di 4 thread. Parte solo se `olympus.ui.enabled` (default `1`) e la cartella `olympus.ui.dir` (default `ui`) esiste. TLS con gli stessi `ssl/cert.pem` + `ssl/privkey.pem` del websocket.
+- Rotte: `/` → la build della UI (fallback SPA su `index.html`); `/nitro-assets/*` → `olympus.ui.assets.dir` (default `ui/nitro-assets`, attesi `bundled/` e `gamedata/`); `/usercontent/camera/*`, `/usercontent/camera/thumbnail/*`, `/usercontent/voice/*` → le cartelle `imager.location.output.*` dove il plugin salva foto e vocali; `/configuration/renderer-config.json` e `/configuration/ui-config.json` → `SetupStore`.
+- `SetupStore`: i due file vivono in `ui/configuration/`. Finché non esistono, la UI riceve il template nel jar (`src/main/resources/templates/`) con i valori scoperti da `DiscoveredDefaults` (header `Host` → `socket.url`, `asset.url`, `gamedata.url`, `camera.url`, …) e `setup.completed: false`: il client mostra la pagina di setup invece dell'hotel. `olympus.ui.public.url` sostituisce schema, host e porta quando c'è un reverse proxy davanti.
+- API: `GET /api/setup/state` (stato, valori scoperti, versione emulatore, assets presenti, cartella scrivibile); `POST /api/setup` con `{ "renderer": {…}, "ui": {…} }` (override per chiave sul template, scrittura atomica, aggiunge l'host alla `websockets.whitelist` e la persiste); `POST /api/setup/reset`; `GET /api/setup/probe?url=` (HEAD lato server, evita i falsi negativi CORS). Le scritture passano da `SetupAuthorization`: indirizzo loopback **oppure** header `X-Olympus-Setup-Token` uguale al token stampato nel log all'avvio.
+- Test JUnit: `StaticFiles` (traversal, MIME, index), `DiscoveredDefaults`, `ConfigTemplates`, `SetupStore`, `SetupAuthorization`.
+
 ### Cache
 
 - Classifica distintivi: snapshot ricostruito ogni `olympus.badge_leaderboard.cache_seconds` (default 300) da `users_badges`, utenti caricati a blocchi di 500.
@@ -80,7 +90,7 @@ JUnit sulle componenti pure: whitelist Origin, mascheramento chat, stato coda st
 - I plugin vengono abilitati prima della creazione del `GameServer`: la registrazione dei pacchetti avviene su `EmulatorLoadedEvent`. `install()` unico, usato anche dall'hot reload in `onEnable`.
 - Handler stock sostituiti e handler nuovi aggiunti nella mappa `incoming` di `PacketManager`.
 - Header dei pacchetti custom identici a quelli del renderer (`OlympusMessages`).
-- Configurazione in `emulator_settings`, prefisso `olympus.*` (`olympus.badge_leaderboard.cache_seconds`, `olympus.badge_leaderboard.entries_per_board`, `olympus.badge_leaderboard.rarity.*_max_owners`, `olympus.wired.rank_name`, chiavi Discord, …), più `ws.nitro.host / port / ip.header` e `websockets.whitelist`. Ricaricata su `EmulatorConfigUpdatedEvent`.
+- Configurazione in `emulator_settings`, prefisso `olympus.*` (`olympus.badge_leaderboard.cache_seconds`, `olympus.badge_leaderboard.entries_per_board`, `olympus.badge_leaderboard.rarity.*_max_owners`, `olympus.wired.rank_name`, chiavi Discord, …), più `ws.nitro.host / port / ip.header` e `websockets.whitelist`, `olympus.ui.enabled / host / port / dir / assets.dir / public.url`. Ricaricata su `EmulatorConfigUpdatedEvent`.
 - Build: `stack\plugin-build.ps1` compila con Maven contro `arcturus/target/Habbo-3.5.5-jar-with-dependencies.jar` (target Java 8), esegue i test e copia il jar in `arcturus/plugins/`. Su un Arcturus stock: copiare `Olympus-UI-by-MyAres-*.jar` in `plugins/`.
 - Non sostituire il jar con l'emulatore in esecuzione: la JVM carica le classi in modo lazy e un jar sostituito a caldo causa `ZipException` / `NoClassDefFoundError` nei primi handler non ancora caricati. Lo script di build parcheggia il jar in `stack/builds/` se rileva l'emulatore attivo.
 - `plugin.json`: `name` «Olympus UI» senza `author` (`:plugins` stampa `name + " By " + author`). `DisconnectReasons` centralizzato. Rebrand Octane → Olympus-UI in commenti e banner.
@@ -110,6 +120,16 @@ Replaces `NitroWebsockets-3.2.jar`.
 - No per-connection `LoggingHandler` or `GamePolicyDecoder`; emulator bootstrap untouched.
 - Automatic TLS when `ssl/cert.pem` and `ssl/privkey.pem` exist.
 - Detailed pipeline in the section at the bottom of the file.
+
+### Starter kit (UI HTTP server)
+
+Package `com.myares.olympus.ui`. With a `ui/` folder next to the emulator the plugin serves the client on its own: no web server, no CMS, no config file to write by hand.
+
+- `UiHttpServer`: Netty on `olympus.ui.host:olympus.ui.port` (default `0.0.0.0:3000`), same event loops as the websocket, own bootstrap, disk reads on a dedicated 4-thread pool. Starts only when `olympus.ui.enabled` (default `1`) and the `olympus.ui.dir` folder (default `ui`) exists. TLS from the same `ssl/cert.pem` + `ssl/privkey.pem` as the websocket.
+- Routes: `/` → the UI build (SPA fallback to `index.html`); `/nitro-assets/*` → `olympus.ui.assets.dir` (default `ui/nitro-assets`, expects `bundled/` and `gamedata/`); `/usercontent/camera/*`, `/usercontent/camera/thumbnail/*`, `/usercontent/voice/*` → the `imager.location.output.*` folders where the plugin stores photos and voice messages; `/configuration/renderer-config.json` and `/configuration/ui-config.json` → `SetupStore`.
+- `SetupStore`: both files live in `ui/configuration/`. Until they exist the UI gets the template shipped in the jar (`src/main/resources/templates/`) with the values discovered by `DiscoveredDefaults` (`Host` header → `socket.url`, `asset.url`, `gamedata.url`, `camera.url`, …) and `setup.completed: false`: the client shows the setup page instead of the hotel. `olympus.ui.public.url` replaces scheme, host and port behind a reverse proxy.
+- API: `GET /api/setup/state` (state, discovered values, emulator version, assets present, writable folder); `POST /api/setup` with `{ "renderer": {…}, "ui": {…} }` (per-key overrides on the template, atomic write, adds the host to `websockets.whitelist` and persists it); `POST /api/setup/reset`; `GET /api/setup/probe?url=` (server-side HEAD, avoids CORS false negatives). Writes go through `SetupAuthorization`: loopback address **or** `X-Olympus-Setup-Token` header equal to the token printed in the log at start-up.
+- JUnit tests: `StaticFiles` (traversal, MIME, index), `DiscoveredDefaults`, `ConfigTemplates`, `SetupStore`, `SetupAuthorization`.
 
 ### Caching
 
@@ -161,7 +181,7 @@ JUnit on pure components: Origin whitelist, chat masking, room queue state, mark
 - Plugins are enabled before the `GameServer` is created: packet registration happens on `EmulatorLoadedEvent`. Single `install()`, also used by hot reload in `onEnable`.
 - Stock handlers replaced and new handlers added in `PacketManager`'s `incoming` map.
 - Custom packet headers identical to the renderer's (`OlympusMessages`).
-- Configuration in `emulator_settings`, `olympus.*` prefix (`olympus.badge_leaderboard.cache_seconds`, `olympus.badge_leaderboard.entries_per_board`, `olympus.badge_leaderboard.rarity.*_max_owners`, `olympus.wired.rank_name`, Discord keys, …), plus `ws.nitro.host / port / ip.header` and `websockets.whitelist`. Reloaded on `EmulatorConfigUpdatedEvent`.
+- Configuration in `emulator_settings`, `olympus.*` prefix (`olympus.badge_leaderboard.cache_seconds`, `olympus.badge_leaderboard.entries_per_board`, `olympus.badge_leaderboard.rarity.*_max_owners`, `olympus.wired.rank_name`, Discord keys, …), plus `ws.nitro.host / port / ip.header` and `websockets.whitelist`, `olympus.ui.enabled / host / port / dir / assets.dir / public.url`. Reloaded on `EmulatorConfigUpdatedEvent`.
 - Build: `stack\plugin-build.ps1` compiles with Maven against `arcturus/target/Habbo-3.5.5-jar-with-dependencies.jar` (Java 8 target), runs the tests and copies the jar to `arcturus/plugins/`. On a stock Arcturus: copy `Olympus-UI-by-MyAres-*.jar` into `plugins/`.
 - Do not replace the jar while the emulator is running: the JVM loads classes lazily and a hot-swapped jar causes `ZipException` / `NoClassDefFoundError` in the first handlers not yet loaded. The build script parks the jar in `stack/builds/` when it detects a running emulator.
 - `plugin.json`: `name` "Olympus UI" without `author` (`:plugins` prints `name + " By " + author`). Centralised `DisconnectReasons`. Octane → Olympus-UI rebrand in comments and banner.

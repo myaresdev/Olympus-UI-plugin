@@ -12,7 +12,7 @@ import java.util.Set;
  * Immutable, parsed once per config load instead of splitting the CSV on every handshake.
  * Entries: exact host, {@code *.example.com} (subdomains and the apex), or {@code *} for anything.
  */
-final class OriginWhitelist {
+public final class OriginWhitelist {
     private final boolean any;
     private final Set<String> hosts;
     private final List<String> suffixes;
@@ -23,7 +23,7 @@ final class OriginWhitelist {
         this.suffixes = suffixes;
     }
 
-    static OriginWhitelist parse(String csv) {
+    public static OriginWhitelist parse(String csv) {
         boolean any = false;
         Set<String> hosts = new HashSet<>();
         List<String> suffixes = new ArrayList<>();
@@ -47,7 +47,7 @@ final class OriginWhitelist {
         return new OriginWhitelist(any, hosts, suffixes);
     }
 
-    boolean allows(String host) {
+    public boolean allows(String host) {
         if (any) {
             return true;
         }
@@ -66,7 +66,7 @@ final class OriginWhitelist {
     }
 
     /** Host part of an Origin header value, lower-cased and without a leading {@code www.}; null if unparsable. */
-    static String hostOf(String origin) {
+    public static String hostOf(String origin) {
         if (origin == null) {
             return null;
         }

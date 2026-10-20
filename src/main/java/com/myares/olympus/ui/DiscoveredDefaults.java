@@ -1,0 +1,119 @@
+package com.myares.olympus.ui;
+
+import com.google.gson.JsonObject;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Config values the setup page can propose without asking: everything hangs off the address
+ * the browser used to reach this server (the {@code Host} header) and the websocket port the
+ * emulator already listens on.
+ */
+final class DiscoveredDefaults {
+    static final String ASSETS_PATH = "/nitro-assets";
+    static final String USERCONTENT_PATH = "/usercontent";
+
+    private final String baseUrl;
+    private final String socketUrl;
+    private final String cameraUrl;
+
+    private DiscoveredDefaults(String baseUrl, String socketUrl, String cameraUrl) {
+        this.baseUrl = baseUrl;
+        this.socketUrl = socketUrl;
+        this.cameraUrl = cameraUrl;
+    }
+
+    /**
+     * @param hostHeader   raw {@code Host} header, may be null
+     * @param publicUrl    {@code olympus.ui.public.url}; when set it replaces scheme, host and port
+     * @param cameraUrl    emulator {@code camera.url}; empty means "serve the photos from here"
+     */
+    static DiscoveredDefaults from(String hostHeader, boolean uiTls, int uiPort, String publicUrl,
+                                   boolean wsTls, int wsPort, String cameraUrl) {
+        String host = hostOf(hostHeader, "127.0.0.1");
+        String base = publicUrl == null || publicUrl.trim().isEmpty()
+                ? (uiTls ? "https" : "http") + "://" + bracketed(host) + ":" + uiPort
+                : stripTrailingSlash(publicUrl.trim());
+        String socket = (wsTls ? "wss" : "ws") + "://" + bracketed(host) + ":" + wsPort;
+        String camera = cameraUrl == null || cameraUrl.trim().isEmpty()
+                ? base + USERCONTENT_PATH + "/camera"
+                : stripTrailingSlash(cameraUrl.trim());
+        return new DiscoveredDefaults(base, socket, camera);
+    }
+
+    String baseUrl() {
+        return baseUrl;
+    }
+
+    String assetsUrl() {
+        return baseUrl + ASSETS_PATH;
+    }
+
+    Map<String, String> rendererValues() {
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("socket.url", socketUrl);
+        values.put("api.url", baseUrl);
+        values.put("asset.url", assetsUrl() + "/bundled");
+        values.put("image.library.url", assetsUrl() + "/c_images/");
+        values.put("hof.furni.url", assetsUrl() + "/dcr/hof_furni");
+        values.put("images.url", assetsUrl() + "/images");
+        values.put("gamedata.url", assetsUrl() + "/gamedata");
+        values.put("sounds.url", assetsUrl() + "/sounds/%sample%.mp3");
+        return values;
+    }
+
+    Map<String, String> uiValues() {
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("url.prefix", baseUrl);
+        values.put("camera.url", cameraUrl);
+        values.put("thumbnails.url", cameraUrl + "/thumbnail/%thumbnail%.png");
+        values.put("chat.attachments.voice.url", baseUrl + USERCONTENT_PATH + "/voice/");
+        return values;
+    }
+
+    JsonObject toJson() {
+        JsonObject json = new JsonObject();
+        json.addProperty("base.url", baseUrl);
+        json.addProperty("assets.url", assetsUrl());
+        json.add("renderer", toJson(rendererValues()));
+        json.add("ui", toJson(uiValues()));
+        return json;
+    }
+
+    private static JsonObject toJson(Map<String, String> values) {
+        JsonObject json = new JsonObject();
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            json.addProperty(entry.getKey(), entry.getValue());
+        }
+        return json;
+    }
+
+    /** Host without the port; IPv6 literals keep their brackets stripped so they can be re-bracketed. */
+    static String hostOf(String hostHeader, String fallback) {
+        if (hostHeader == null) {
+            return fallback;
+        }
+        String value = hostHeader.trim();
+        if (value.isEmpty()) {
+            return fallback;
+        }
+        if (value.startsWith("[")) {
+            int end = value.indexOf(']');
+            return end > 1 ? value.substring(1, end) : fallback;
+        }
+        int colon = value.indexOf(':');
+        if (colon == 0) {
+            return fallback;
+        }
+        return colon < 0 ? value : value.substring(0, colon);
+    }
+
+    private static String bracketed(String host) {
+        return host.indexOf(':') >= 0 ? "[" + host + "]" : host;
+    }
+
+    private static String stripTrailingSlash(String url) {
+        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+    }
+}

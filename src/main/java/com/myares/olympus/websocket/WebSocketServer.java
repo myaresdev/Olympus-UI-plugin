@@ -27,10 +27,12 @@ public final class WebSocketServer {
     public static final AttributeKey<String> CLIENT_IP = AttributeKey.valueOf("olympus.ws.clientIp");
 
     static final String HOST_KEY = "ws.nitro.host";
-    static final String PORT_KEY = "ws.nitro.port";
+    public static final String PORT_KEY = "ws.nitro.port";
+    public static final String WHITELIST_KEY = HandshakeGuardHandler.WHITELIST_KEY;
+    public static final String TLS_DIRECTORY_NAME = "ssl";
     private static final String DEFAULT_HOST = "0.0.0.0";
     private static final int DEFAULT_PORT = 2096;
-    private static final File TLS_DIRECTORY = new File("ssl");
+    private static final File TLS_DIRECTORY = new File(TLS_DIRECTORY_NAME);
 
     private final HandshakeGuardHandler guard = new HandshakeGuardHandler();
     private Channel serverChannel;
