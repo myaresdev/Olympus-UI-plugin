@@ -1,0 +1,48 @@
+package com.myares.olympus.settings;
+
+import com.eu.habbo.Emulator;
+import com.eu.habbo.core.ConfigurationManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
+/**
+ * Seeds a missing {@code emulator_settings} row. The stock {@code ConfigurationManager.register}
+ * inserts without a column list, which fails on databases whose table carries extra columns
+ * (Polaris adds {@code comment}), so the key would be lost at the next restart.
+ */
+public final class SettingDefaults {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SettingDefaults.class);
+
+    private SettingDefaults() {
+    }
+
+    public static void register(ConfigurationManager config, String key, String value) {
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
+            if (exists(connection, key)) {
+                return;
+            }
+            try (PreparedStatement insert = connection.prepareStatement("INSERT INTO `emulator_settings` (`key`, `value`) VALUES (?, ?)")) {
+                insert.setString(1, key);
+                insert.setString(2, value);
+                insert.executeUpdate();
+            }
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> could not seed {} in emulator_settings", key, e);
+        }
+        config.update(key, value);
+    }
+
+    private static boolean exists(Connection connection, String key) throws SQLException {
+        try (PreparedStatement select = connection.prepareStatement("SELECT 1 FROM `emulator_settings` WHERE `key` = ?")) {
+            select.setString(1, key);
+            try (ResultSet set = select.executeQuery()) {
+                return set.next();
+            }
+        }
+    }
+}

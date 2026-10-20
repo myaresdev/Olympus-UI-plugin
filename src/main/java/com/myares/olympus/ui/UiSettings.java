@@ -1,6 +1,7 @@
 package com.myares.olympus.ui;
 
 import com.eu.habbo.core.ConfigurationManager;
+import com.myares.olympus.settings.SettingDefaults;
 import com.myares.olympus.websocket.WebSocketServer;
 
 import java.io.File;
@@ -72,12 +73,12 @@ final class UiSettings {
     }
 
     static void registerDefaults(ConfigurationManager config) {
-        config.register(ENABLED_KEY, "1");
-        config.register(HOST_KEY, DEFAULT_HOST);
-        config.register(PORT_KEY, String.valueOf(DEFAULT_PORT));
-        config.register(DIR_KEY, DEFAULT_DIR);
-        config.register(ASSETS_DIR_KEY, DEFAULT_ASSETS_DIR);
-        config.register(PUBLIC_URL_KEY, "");
+        SettingDefaults.register(config, ENABLED_KEY, "1");
+        SettingDefaults.register(config, HOST_KEY, DEFAULT_HOST);
+        SettingDefaults.register(config, PORT_KEY, String.valueOf(DEFAULT_PORT));
+        SettingDefaults.register(config, DIR_KEY, DEFAULT_DIR);
+        SettingDefaults.register(config, ASSETS_DIR_KEY, DEFAULT_ASSETS_DIR);
+        SettingDefaults.register(config, PUBLIC_URL_KEY, "");
     }
 
     File configurationDir() {

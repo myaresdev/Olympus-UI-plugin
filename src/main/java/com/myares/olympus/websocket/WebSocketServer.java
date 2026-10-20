@@ -1,6 +1,7 @@
 package com.myares.olympus.websocket;
 
 import com.eu.habbo.core.ConfigurationManager;
+import com.myares.olympus.settings.SettingDefaults;
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.buffer.UnpooledByteBufAllocator;
 import io.netty.channel.Channel;
@@ -81,9 +82,9 @@ public final class WebSocketServer {
     }
 
     private static void registerDefaults(ConfigurationManager config) {
-        config.register(HOST_KEY, DEFAULT_HOST);
-        config.register(PORT_KEY, String.valueOf(DEFAULT_PORT));
-        config.register(HandshakeGuardHandler.WHITELIST_KEY, HandshakeGuardHandler.DEFAULT_WHITELIST);
-        config.register(HandshakeGuardHandler.IP_HEADER_KEY, "");
+        SettingDefaults.register(config, HOST_KEY, DEFAULT_HOST);
+        SettingDefaults.register(config, PORT_KEY, String.valueOf(DEFAULT_PORT));
+        SettingDefaults.register(config, HandshakeGuardHandler.WHITELIST_KEY, HandshakeGuardHandler.DEFAULT_WHITELIST);
+        SettingDefaults.register(config, HandshakeGuardHandler.IP_HEADER_KEY, "");
     }
 }
