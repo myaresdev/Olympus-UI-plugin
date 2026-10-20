@@ -78,11 +78,12 @@ public final class UiHttpServer {
 
         serverChannel = bind.channel();
         String scheme = tls == null ? "http" : "https";
-        LOGGER.info("Olympus UI -> serving {} on {}://{}:{}", settings.uiDir.getAbsolutePath(), scheme, settings.host, settings.port);
+        String openUrl = scheme + "://" + browsableHost(settings.host) + ":" + settings.port + "/";
+        LOGGER.info("Olympus UI -> serving {} (bound to {}:{}) -> open {}", settings.uiDir.getAbsolutePath(), settings.host, settings.port, openUrl);
         if (store.isCompleted()) {
             LOGGER.info("Olympus UI -> configuration found in {}", store.directory().getAbsolutePath());
         } else {
-            LOGGER.info("Olympus UI -> setup pending: open {}://localhost:{}/ from this machine, or from elsewhere with setup token {}", scheme, settings.port, authorization.token());
+            LOGGER.info("Olympus UI -> setup pending: open {} from this machine, or from elsewhere with setup token {}", openUrl, authorization.token());
         }
         if (!settings.assetsPresent()) {
             LOGGER.warn("Olympus UI -> game assets not found in {} (expected bundled/ and gamedata/).", settings.assetsDir.getAbsolutePath());
@@ -107,6 +108,11 @@ public final class UiHttpServer {
             fileExecutors = null;
         }
         handler = null;
+    }
+
+    /* A wildcard bind is not an address a browser can open. */
+    private static String browsableHost(String bindHost) {
+        return bindHost.equals("0.0.0.0") || bindHost.equals("::") || bindHost.isEmpty() ? "localhost" : bindHost;
     }
 
     /* The UI is opened from this host, so its websocket handshake must pass the origin whitelist. */
