@@ -20,7 +20,7 @@ final class UiSettings {
     static final String VOICE_DIR_KEY = "imager.location.output.voice";
 
     static final String DEFAULT_HOST = "0.0.0.0";
-    static final int DEFAULT_PORT = 3000;
+    static final int DEFAULT_PORT = 8088;
     static final String DEFAULT_DIR = "ui";
     static final String DEFAULT_ASSETS_DIR = "ui/nitro-assets";
     static final int DEFAULT_WS_PORT = 2096;

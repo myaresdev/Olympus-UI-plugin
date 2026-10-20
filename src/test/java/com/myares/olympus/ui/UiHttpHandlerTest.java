@@ -44,7 +44,7 @@ public class UiHttpHandlerTest {
         write(new File(camera, "1_1.png"), "png");
         write(new File(temp.getRoot(), "secret.txt"), "secret");
 
-        UiSettings settings = new UiSettings(true, "0.0.0.0", 3000, uiDir, assets, "", 2096, "", camera, null, null);
+        UiSettings settings = new UiSettings(true, "0.0.0.0", 8088, uiDir, assets, "", 2096, "", camera, null, null);
         SetupStore store = new SetupStore(new File(uiDir, "configuration"));
         SetupApi api = new SetupApi(store, new SetupAuthorization(TOKEN), settings, false, host -> { });
         handler = new UiHttpHandler(api, settings);
@@ -79,7 +79,7 @@ public class UiHttpHandlerTest {
         assertEquals("no-store", header(proposal, HttpHeaderNames.CACHE_CONTROL));
         assertFalse(renderer.get(ConfigTemplates.SETUP_COMPLETED).getAsBoolean());
         assertEquals("ws://hotel.test:2096", renderer.get("socket.url").getAsString());
-        assertEquals("http://hotel.test:3000/nitro-assets/bundled", renderer.get("asset.url").getAsString());
+        assertEquals("http://hotel.test:8088/nitro-assets/bundled", renderer.get("asset.url").getAsString());
 
         JsonObject state = JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject();
         assertFalse(state.get("completed").getAsBoolean());
@@ -96,7 +96,7 @@ public class UiHttpHandlerTest {
         JsonObject saved = JsonParser.parseString(body(get("/configuration/renderer-config.json"))).getAsJsonObject();
         assertTrue(saved.get(ConfigTemplates.SETUP_COMPLETED).getAsBoolean());
         assertEquals("wss://custom:2096", saved.get("socket.url").getAsString());
-        assertEquals("http://hotel.test:3000/nitro-assets/bundled", saved.get("asset.url").getAsString());
+        assertEquals("http://hotel.test:8088/nitro-assets/bundled", saved.get("asset.url").getAsString());
         JsonObject ui = JsonParser.parseString(body(get("/configuration/ui-config.json"))).getAsJsonObject();
         assertEquals("Testhotel", ui.get("hotel.name").getAsString());
         assertTrue(new File(uiDir, "configuration/" + SetupStore.SETUP_FILE).isFile());
@@ -135,7 +135,7 @@ public class UiHttpHandlerTest {
 
     private FullHttpResponse request(HttpMethod method, String uri, String body, String token) {
         FullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, method, uri, Unpooled.copiedBuffer(body, StandardCharsets.UTF_8));
-        request.headers().set(HttpHeaderNames.HOST, "hotel.test:3000");
+        request.headers().set(HttpHeaderNames.HOST, "hotel.test:8088");
         if (token != null) {
             request.headers().set(SetupAuthorization.TOKEN_HEADER, token);
         }

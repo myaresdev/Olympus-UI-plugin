@@ -11,27 +11,27 @@ public class DiscoveredDefaultsTest {
 
     @Test
     public void everythingHangsOffTheHostTheBrowserUsed() {
-        DiscoveredDefaults defaults = DiscoveredDefaults.from("192.168.1.20:3000", false, 3000, "", false, 2096, "");
+        DiscoveredDefaults defaults = DiscoveredDefaults.from("192.168.1.20:8088", false, 8088, "", false, 2096, "");
         Map<String, String> renderer = defaults.rendererValues();
         Map<String, String> ui = defaults.uiValues();
 
-        assertEquals("http://192.168.1.20:3000", defaults.baseUrl());
+        assertEquals("http://192.168.1.20:8088", defaults.baseUrl());
         assertEquals("ws://192.168.1.20:2096", renderer.get("socket.url"));
-        assertEquals("http://192.168.1.20:3000", renderer.get("api.url"));
-        assertEquals("http://192.168.1.20:3000/nitro-assets/bundled", renderer.get("asset.url"));
-        assertEquals("http://192.168.1.20:3000/nitro-assets/c_images/", renderer.get("image.library.url"));
-        assertEquals("http://192.168.1.20:3000/nitro-assets/dcr/hof_furni", renderer.get("hof.furni.url"));
-        assertEquals("http://192.168.1.20:3000/nitro-assets/gamedata", renderer.get("gamedata.url"));
-        assertEquals("http://192.168.1.20:3000/nitro-assets/sounds/%sample%.mp3", renderer.get("sounds.url"));
-        assertEquals("http://192.168.1.20:3000", ui.get("url.prefix"));
-        assertEquals("http://192.168.1.20:3000/usercontent/camera", ui.get("camera.url"));
-        assertEquals("http://192.168.1.20:3000/usercontent/camera/thumbnail/%thumbnail%.png", ui.get("thumbnails.url"));
-        assertEquals("http://192.168.1.20:3000/usercontent/voice/", ui.get("chat.attachments.voice.url"));
+        assertEquals("http://192.168.1.20:8088", renderer.get("api.url"));
+        assertEquals("http://192.168.1.20:8088/nitro-assets/bundled", renderer.get("asset.url"));
+        assertEquals("http://192.168.1.20:8088/nitro-assets/c_images/", renderer.get("image.library.url"));
+        assertEquals("http://192.168.1.20:8088/nitro-assets/dcr/hof_furni", renderer.get("hof.furni.url"));
+        assertEquals("http://192.168.1.20:8088/nitro-assets/gamedata", renderer.get("gamedata.url"));
+        assertEquals("http://192.168.1.20:8088/nitro-assets/sounds/%sample%.mp3", renderer.get("sounds.url"));
+        assertEquals("http://192.168.1.20:8088", ui.get("url.prefix"));
+        assertEquals("http://192.168.1.20:8088/usercontent/camera", ui.get("camera.url"));
+        assertEquals("http://192.168.1.20:8088/usercontent/camera/thumbnail/%thumbnail%.png", ui.get("thumbnails.url"));
+        assertEquals("http://192.168.1.20:8088/usercontent/voice/", ui.get("chat.attachments.voice.url"));
     }
 
     @Test
     public void publicUrlAndTlsOverrideSchemeHostAndPort() {
-        DiscoveredDefaults defaults = DiscoveredDefaults.from("play.hotel.example", true, 3000, "https://play.hotel.example/", true, 2096, "https://cdn.hotel.example/camera/");
+        DiscoveredDefaults defaults = DiscoveredDefaults.from("play.hotel.example", true, 8088, "https://play.hotel.example/", true, 2096, "https://cdn.hotel.example/camera/");
 
         assertEquals("https://play.hotel.example", defaults.baseUrl());
         assertEquals("wss://play.hotel.example:2096", defaults.rendererValues().get("socket.url"));
@@ -42,26 +42,26 @@ public class DiscoveredDefaultsTest {
 
     @Test
     public void hostHeaderParsingCoversPortsIpv6AndGarbage() {
-        assertEquals("localhost", DiscoveredDefaults.hostOf("localhost:3000", "x"));
+        assertEquals("localhost", DiscoveredDefaults.hostOf("localhost:8088", "x"));
         assertEquals("localhost", DiscoveredDefaults.hostOf(" localhost ", "x"));
-        assertEquals("::1", DiscoveredDefaults.hostOf("[::1]:3000", "x"));
+        assertEquals("::1", DiscoveredDefaults.hostOf("[::1]:8088", "x"));
         assertEquals("x", DiscoveredDefaults.hostOf(null, "x"));
         assertEquals("x", DiscoveredDefaults.hostOf("", "x"));
-        assertEquals("x", DiscoveredDefaults.hostOf(":3000", "x"));
+        assertEquals("x", DiscoveredDefaults.hostOf(":8088", "x"));
         assertEquals("x", DiscoveredDefaults.hostOf("[", "x"));
 
-        DiscoveredDefaults v6 = DiscoveredDefaults.from("[::1]:3000", false, 3000, "", false, 2096, "");
-        assertEquals("http://[::1]:3000", v6.baseUrl());
+        DiscoveredDefaults v6 = DiscoveredDefaults.from("[::1]:8088", false, 8088, "", false, 2096, "");
+        assertEquals("http://[::1]:8088", v6.baseUrl());
         assertEquals("ws://[::1]:2096", v6.rendererValues().get("socket.url"));
     }
 
     @Test
     public void jsonCarriesBothValueSets() {
-        JsonObject json = DiscoveredDefaults.from(null, false, 3000, "", false, 2096, "").toJson();
+        JsonObject json = DiscoveredDefaults.from(null, false, 8088, "", false, 2096, "").toJson();
 
-        assertEquals("http://127.0.0.1:3000", json.get("base.url").getAsString());
-        assertEquals("http://127.0.0.1:3000/nitro-assets", json.get("assets.url").getAsString());
+        assertEquals("http://127.0.0.1:8088", json.get("base.url").getAsString());
+        assertEquals("http://127.0.0.1:8088/nitro-assets", json.get("assets.url").getAsString());
         assertEquals("ws://127.0.0.1:2096", json.getAsJsonObject("renderer").get("socket.url").getAsString());
-        assertEquals("http://127.0.0.1:3000/usercontent/camera", json.getAsJsonObject("ui").get("camera.url").getAsString());
+        assertEquals("http://127.0.0.1:8088/usercontent/camera", json.getAsJsonObject("ui").get("camera.url").getAsString());
     }
 }
