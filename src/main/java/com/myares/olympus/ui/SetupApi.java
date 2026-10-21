@@ -148,7 +148,7 @@ final class SetupApi {
     /** Who the {@code sso} ticket in the client URL belongs to, so the page can ask that person's password; whether a presented token unlocks. */
     private JsonObject authState(FullHttpRequest request, SocketAddress remote) {
         JsonObject auth = new JsonObject();
-        auth.addProperty("required", !SetupAuthorization.isLoopback(remote));
+        auth.addProperty("required", true);
         auth.addProperty("min.rank", settings.setupMinRank);
         String presented = request.headers().get(SetupAuthorization.TOKEN_HEADER);
         if (presented != null) {

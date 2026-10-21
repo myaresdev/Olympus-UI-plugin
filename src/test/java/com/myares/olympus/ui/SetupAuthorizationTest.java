@@ -13,11 +13,12 @@ public class SetupAuthorizationTest {
     private static final InetSocketAddress LAN = new InetSocketAddress("192.168.1.20", 50000);
 
     @Test
-    public void loopbackNeedsNoToken() {
+    public void loopbackNeedsTheTokenToo() {
         SetupAuthorization auth = new SetupAuthorization("secret");
 
-        assertTrue(auth.allows(LOOPBACK, null));
-        assertTrue(auth.allows(new InetSocketAddress("::1", 1), ""));
+        assertFalse(auth.allows(LOOPBACK, null));
+        assertFalse(auth.allows(new InetSocketAddress("::1", 1), ""));
+        assertTrue(auth.allows(LOOPBACK, "secret"));
         assertFalse(auth.allows(LAN, null));
         assertFalse(auth.allows(null, null));
     }

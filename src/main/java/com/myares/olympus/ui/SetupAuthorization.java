@@ -9,9 +9,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Writing the config is allowed from the machine running the emulator, from anywhere with the
- * one-time token printed in the emulator log at start-up, or with a session token issued after a
- * CMS account of sufficient rank confirmed its password ({@link SetupApi}).
+ * Writing the config needs the one-time token printed in the emulator log at start-up, or a
+ * session token issued after a CMS account of sufficient rank confirmed its password
+ * ({@link SetupApi}). Loopback gets no shortcut: the wizard asks everyone, so a browser left open
+ * on the emulator's machine cannot rewrite the client config unchallenged.
  */
 final class SetupAuthorization {
     static final String TOKEN_HEADER = "X-Olympus-Setup-Token";
@@ -40,9 +41,6 @@ final class SetupAuthorization {
     }
 
     boolean allows(SocketAddress remote, String presentedToken, long now) {
-        if (isLoopback(remote)) {
-            return true;
-        }
         if (presentedToken == null) {
             return false;
         }
