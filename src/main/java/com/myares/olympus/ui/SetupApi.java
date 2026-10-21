@@ -134,11 +134,15 @@ final class SetupApi {
         return HttpResponses.json(HttpResponseStatus.OK, body);
     }
 
-    /** Who the {@code sso} ticket in the client URL belongs to, so the page can ask that person's password. */
+    /** Who the {@code sso} ticket in the client URL belongs to, so the page can ask that person's password; whether a presented token unlocks. */
     private JsonObject authState(FullHttpRequest request, SocketAddress remote) {
         JsonObject auth = new JsonObject();
         auth.addProperty("required", !SetupAuthorization.isLoopback(remote));
         auth.addProperty("min.rank", settings.setupMinRank);
+        String presented = request.headers().get(SetupAuthorization.TOKEN_HEADER);
+        if (presented != null) {
+            auth.addProperty("token.accepted", authorization.allows(remote, presented));
+        }
 
         List<String> tickets = new QueryStringDecoder(request.uri()).parameters().get("sso");
         String ticket = tickets == null || tickets.isEmpty() ? null : tickets.get(0);

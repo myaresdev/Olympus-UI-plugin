@@ -86,6 +86,9 @@ public class UiHttpHandlerTest {
         assertFalse(state.get("loopback").getAsBoolean());
         assertTrue(state.get("writable").getAsBoolean());
         assertFalse(state.getAsJsonObject("assets").get("present").getAsBoolean());
+        assertFalse(state.getAsJsonObject("auth").has("token.accepted"));
+        assertFalse(authState("wrong").get("token.accepted").getAsBoolean());
+        assertTrue(authState(TOKEN).get("token.accepted").getAsBoolean());
 
         String payload = "{\"renderer\":{\"socket.url\":\"wss://custom:2096\"},\"ui\":{\"hotel.name\":\"Testhotel\"}}";
         assertEquals(403, status(post("/api/setup", payload, null)));
@@ -123,6 +126,10 @@ public class UiHttpHandlerTest {
         assertFalse(UiHttpHandler.lastSegmentHasExtension("/room/1.5/view"));
         assertTrue(UiHttpHandler.lastSegmentHasExtension("/assets/index-1a2b.js"));
         assertTrue(UiHttpHandler.lastSegmentHasExtension("/favicon.ico"));
+    }
+
+    private JsonObject authState(String token) {
+        return JsonParser.parseString(body(request(HttpMethod.GET, "/api/setup/state", "", token))).getAsJsonObject().getAsJsonObject("auth");
     }
 
     private FullHttpResponse get(String uri) {
