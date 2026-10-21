@@ -1,6 +1,5 @@
 package com.myares.olympus.ui;
 
-import com.myares.olympus.websocket.OriginWhitelist;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.ChannelHandler;
@@ -19,6 +18,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -41,6 +41,8 @@ final class UiHttpHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
     static final String VOICE_PREFIX = DiscoveredDefaults.USERCONTENT_PATH + "/voice/";
 
     private static final String HTTP_DATE = "EEE, dd MMM yyyy HH:mm:ss zzz";
+    private static final String API_ONLY_NOTICE = "Olympus UI plugin: setup API and client configuration only.\n"
+            + "Open the client from your CMS; it fetches /configuration/renderer-config.json from here.\n";
 
     private final SetupApi setupApi;
     private volatile StaticFiles ui;
@@ -56,8 +58,8 @@ final class UiHttpHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
     }
 
     void reload(UiSettings settings) {
-        ui = new StaticFiles(settings.uiDir);
-        assets = new StaticFiles(settings.assetsDir);
+        ui = settings.uiDir == null ? null : new StaticFiles(settings.uiDir);
+        assets = settings.assetsDir == null ? null : new StaticFiles(settings.assetsDir);
         camera = settings.cameraDir == null ? null : new StaticFiles(settings.cameraDir);
         thumbnails = settings.thumbnailDir == null ? null : new StaticFiles(settings.thumbnailDir);
         voice = settings.voiceDir == null ? null : new StaticFiles(settings.voiceDir);
@@ -74,10 +76,7 @@ final class UiHttpHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
             response = HttpResponses.error(HttpResponseStatus.INTERNAL_SERVER_ERROR, "internal_error");
         }
 
-        String origin = request.headers().get(HttpHeaderNames.ORIGIN);
-        if (isLoopbackOrigin(origin)) {
-            HttpResponses.cors(response, origin);
-        }
+        HttpResponses.cors(response, request.headers().get(HttpHeaderNames.ORIGIN));
         if (request.method().equals(HttpMethod.HEAD)) {
             FullHttpResponse withBody = response;
             response = withBody.replace(Unpooled.EMPTY_BUFFER);
@@ -146,6 +145,9 @@ final class UiHttpHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
 
     /* Everything without an extension is a client route: the SPA decides what to show. */
     private FullHttpResponse site(FullHttpRequest request, String path) {
+        if (ui == null) {
+            return path.equals("/") ? HttpResponses.bytes(HttpResponseStatus.OK, "text/plain; charset=utf-8", API_ONLY_NOTICE.getBytes(StandardCharsets.UTF_8), HttpResponses.NO_STORE) : HttpResponses.error(HttpResponseStatus.NOT_FOUND, "not_found");
+        }
         File target = ui.resolve(path);
         if (target == null && !lastSegmentHasExtension(path)) {
             target = ui.resolve("/index.html");
@@ -198,11 +200,6 @@ final class UiHttpHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
         } catch (ParseException e) {
             return false;
         }
-    }
-
-    private static boolean isLoopbackOrigin(String origin) {
-        String host = OriginWhitelist.hostOf(origin);
-        return host != null && (host.equals("localhost") || host.equals("127.0.0.1") || host.equals("[::1]") || host.equals("::1"));
     }
 
     private static SimpleDateFormat httpDate() {

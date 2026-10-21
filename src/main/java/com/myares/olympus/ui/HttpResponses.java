@@ -49,7 +49,7 @@ final class HttpResponses {
         return response;
     }
 
-    /** The UI and the API share an origin; the header only matters for a dev server on another port. */
+    /** The client is served by the web server, so every page origin may read the config and call the setup API. */
     static FullHttpResponse cors(FullHttpResponse response, String origin) {
         if (origin != null && !origin.isEmpty()) {
             response.headers().set(HttpHeaderNames.ACCESS_CONTROL_ALLOW_ORIGIN, origin);

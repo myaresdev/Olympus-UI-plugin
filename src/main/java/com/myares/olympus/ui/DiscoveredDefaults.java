@@ -6,20 +6,24 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Config values the setup page can propose without asking: everything hangs off the address
- * the browser used to reach this server ({@link RequestOrigin}) and the websocket port the
- * emulator already listens on.
+ * Config values the setup page can propose without asking. Emulator-side URLs hang off the address
+ * the browser used to reach this server ({@link RequestOrigin}); site-side URLs (the CMS, the game
+ * assets it hosts) hang off the origin of the page that embeds the client.
  */
 final class DiscoveredDefaults {
     static final String ASSETS_PATH = "/nitro-assets";
     static final String USERCONTENT_PATH = "/usercontent";
 
     private final String baseUrl;
+    private final String siteUrl;
+    private final String assetsBase;
     private final String socketUrl;
     private final String cameraUrl;
 
-    private DiscoveredDefaults(String baseUrl, String socketUrl, String cameraUrl) {
+    private DiscoveredDefaults(String baseUrl, String siteUrl, String assetsBase, String socketUrl, String cameraUrl) {
         this.baseUrl = baseUrl;
+        this.siteUrl = siteUrl;
+        this.assetsBase = assetsBase;
         this.socketUrl = socketUrl;
         this.cameraUrl = cameraUrl;
     }
@@ -28,28 +32,37 @@ final class DiscoveredDefaults {
      * @param origin       address the browser used, proxy headers already applied
      * @param publicUrl    {@code olympus.ui.public.url}; when set it replaces scheme, host and port
      * @param cameraUrl    emulator {@code camera.url}; empty means "serve the photos from here"
+     * @param siteUrl      origin of the page embedding the client (the web server / CMS); empty means "same as this server"
+     * @param servesAssets whether this server hosts the game assets itself; otherwise the site does
      */
-    static DiscoveredDefaults from(RequestOrigin origin, String publicUrl, boolean wsTls, int wsPort, String cameraUrl) {
+    static DiscoveredDefaults from(RequestOrigin origin, String publicUrl, boolean wsTls, int wsPort, String cameraUrl, String siteUrl, boolean servesAssets) {
         String base = publicUrl == null || publicUrl.trim().isEmpty() ? origin.baseUrl() : stripTrailingSlash(publicUrl.trim());
+        String site = siteUrl == null || siteUrl.trim().isEmpty() ? base : stripTrailingSlash(siteUrl.trim());
+        String assets = servesAssets ? base : site;
         String socket = origin.socketUrl(wsTls, wsPort);
         String camera = cameraUrl == null || cameraUrl.trim().isEmpty()
                 ? base + USERCONTENT_PATH + "/camera"
                 : stripTrailingSlash(cameraUrl.trim());
-        return new DiscoveredDefaults(base, socket, camera);
+        return new DiscoveredDefaults(base, site, assets, socket, camera);
     }
 
     String baseUrl() {
         return baseUrl;
     }
 
+    String siteUrl() {
+        return siteUrl;
+    }
+
     String assetsUrl() {
-        return baseUrl + ASSETS_PATH;
+        return assetsBase + ASSETS_PATH;
     }
 
     Map<String, String> rendererValues() {
         Map<String, String> values = new LinkedHashMap<>();
         values.put("socket.url", socketUrl);
         values.put("api.url", baseUrl);
+        values.put("setup.api.url", baseUrl);
         values.put("asset.url", assetsUrl() + "/bundled");
         values.put("image.library.url", assetsUrl() + "/c_images/");
         values.put("hof.furni.url", assetsUrl() + "/dcr/hof_furni");
@@ -61,7 +74,7 @@ final class DiscoveredDefaults {
 
     Map<String, String> uiValues() {
         Map<String, String> values = new LinkedHashMap<>();
-        values.put("url.prefix", baseUrl);
+        values.put("url.prefix", siteUrl);
         values.put("camera.url", cameraUrl);
         values.put("thumbnails.url", cameraUrl + "/thumbnail/%thumbnail%.png");
         values.put("chat.attachments.voice.url", baseUrl + USERCONTENT_PATH + "/voice/");
@@ -71,6 +84,7 @@ final class DiscoveredDefaults {
     JsonObject toJson() {
         JsonObject json = new JsonObject();
         json.addProperty("base.url", baseUrl);
+        json.addProperty("site.url", siteUrl);
         json.addProperty("assets.url", assetsUrl());
         json.add("renderer", toJson(rendererValues()));
         json.add("ui", toJson(uiValues()));

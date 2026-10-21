@@ -4,6 +4,7 @@
     "housekeeping.enabled": false,
     "housekeeping.externalUrl": "",
     "api.url": "http://127.0.0.1:8088",
+    "setup.api.url": "http://127.0.0.1:8088",
     "crypto.ws.enabled": false,
     "crypto.ws.signing.enabled": false,
     "crypto.ws.signing.public_key": "",

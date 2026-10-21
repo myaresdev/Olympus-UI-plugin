@@ -3,9 +3,11 @@ package com.myares.olympus.ui;
 import com.eu.habbo.Emulator;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.myares.olympus.websocket.OriginWhitelist;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import io.netty.handler.codec.http.FullHttpRequest;
+import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
@@ -57,7 +59,16 @@ final class SetupApi {
     DiscoveredDefaults discover(FullHttpRequest request) {
         UiSettings current = settings;
         return DiscoveredDefaults.from(RequestOrigin.of(request.headers(), tls, current.port), current.publicUrl,
-                tls, current.wsPort, current.cameraUrl);
+                tls, current.wsPort, current.cameraUrl, siteOrigin(request), current.servesAssets());
+    }
+
+    /* A cross-origin fetch carries the page origin; same-origin means the client is served from here. */
+    private static String siteOrigin(FullHttpRequest request) {
+        String origin = request.headers().get(HttpHeaderNames.ORIGIN);
+        if (origin == null || origin.equalsIgnoreCase("null") || !(origin.startsWith("http://") || origin.startsWith("https://"))) {
+            return "";
+        }
+        return origin.trim();
     }
 
     /** Saved file when setup is done, otherwise the template with the discovered values and {@code setup.completed:false}. */
@@ -123,11 +134,11 @@ final class SetupApi {
 
         JsonObject assets = new JsonObject();
         assets.addProperty("present", current.assetsPresent());
-        assets.addProperty("dir", current.assetsDir.getAbsolutePath());
+        assets.addProperty("dir", current.servesAssets() ? current.assetsDir.getAbsolutePath() : null);
         body.add("assets", assets);
 
         JsonObject ui = new JsonObject();
-        ui.addProperty("dir", current.uiDir.getAbsolutePath());
+        ui.addProperty("dir", current.servesClient() ? current.uiDir.getAbsolutePath() : null);
         ui.addProperty("configuration.dir", store.directory().getAbsolutePath());
         body.add("ui", ui);
 
@@ -241,7 +252,8 @@ final class SetupApi {
             return HttpResponses.error(HttpResponseStatus.INTERNAL_SERVER_ERROR, "write_failed");
         }
 
-        onHostConfigured.accept(RequestOrigin.of(request.headers(), tls, settings.port).host);
+        String site = siteOrigin(request);
+        onHostConfigured.accept(site.isEmpty() ? RequestOrigin.of(request.headers(), tls, settings.port).host : OriginWhitelist.hostOf(site));
         LOGGER.info("Olympus UI -> setup saved into {}", store.directory());
         return HttpResponses.ok("ok", true);
     }

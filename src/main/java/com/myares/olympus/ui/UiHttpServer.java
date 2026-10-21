@@ -24,8 +24,9 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 
 /**
- * Serves the built UI next to the emulator so a hotel needs no web server: {@code ui/} holds the
- * client, {@code ui/nitro-assets/} the game assets, and the setup page writes the two config files.
+ * Setup API plus the two client config files, served next to the emulator: the client itself and the
+ * game assets live on the hotel's web server and fetch their configuration from here. Optionally
+ * ({@code olympus.ui.dir}, {@code olympus.ui.assets.dir}) this server can host them too.
  * Same event loops as the websocket, own bootstrap, own small thread pool for file reads.
  */
 public final class UiHttpServer {
@@ -49,14 +50,13 @@ public final class UiHttpServer {
             LOGGER.info("Olympus UI -> http server disabled ({} = 0).", UiSettings.ENABLED_KEY);
             return false;
         }
-        if (!settings.uiDir.isDirectory()) {
-            LOGGER.info("Olympus UI -> no {} folder next to the emulator, http server not started.", settings.uiDir.getAbsolutePath());
-            return false;
+        if (settings.servesClient() && !settings.uiDir.isDirectory()) {
+            LOGGER.warn("Olympus UI -> {} = {} is not a folder, the client will not be served from here.", UiSettings.DIR_KEY, settings.uiDir.getAbsolutePath());
         }
 
         SslContext tls = TlsContextLoader.load(new File(WebSocketServer.TLS_DIRECTORY_NAME));
         SetupAuthorization authorization = new SetupAuthorization();
-        SetupStore store = new SetupStore(settings.configurationDir());
+        SetupStore store = new SetupStore(settings.configurationDir);
         SetupApi api = new SetupApi(store, authorization, settings, tls != null, host -> allowOrigin(config, host));
         handler = new UiHttpHandler(api, settings);
         fileExecutors = new DefaultEventExecutorGroup(FILE_THREADS, new DefaultThreadFactory("olympus-ui-http"));
@@ -79,13 +79,16 @@ public final class UiHttpServer {
         serverChannel = bind.channel();
         String scheme = tls == null ? "http" : "https";
         String openUrl = scheme + "://" + browsableHost(settings.host) + ":" + settings.port + "/";
-        LOGGER.info("Olympus UI -> serving {} (bound to {}:{}) -> open {}", settings.uiDir.getAbsolutePath(), settings.host, settings.port, openUrl);
-        if (store.isCompleted()) {
-            LOGGER.info("Olympus UI -> configuration found in {}", store.directory().getAbsolutePath());
-        } else {
-            LOGGER.info("Olympus UI -> setup pending: open {} from this machine, or from elsewhere with setup token {}", openUrl, authorization.token());
+        LOGGER.info("Olympus UI -> setup api and client configuration on {} (bound to {}:{}), configuration in {}", openUrl, settings.host, settings.port, store.directory().getAbsolutePath());
+        if (settings.servesClient()) {
+            LOGGER.info("Olympus UI -> also serving the client from {}", settings.uiDir.getAbsolutePath());
         }
-        if (!settings.assetsPresent()) {
+        if (store.isCompleted()) {
+            LOGGER.info("Olympus UI -> configuration found, the client starts normally.");
+        } else {
+            LOGGER.info("Olympus UI -> setup pending: open the client from your CMS logged in with rank >= {}, or anywhere with setup token {}", settings.setupMinRank, authorization.token());
+        }
+        if (settings.servesAssets() && !settings.assetsPresent()) {
             LOGGER.warn("Olympus UI -> game assets not found in {} (expected bundled/ and gamedata/).", settings.assetsDir.getAbsolutePath());
         }
         return true;

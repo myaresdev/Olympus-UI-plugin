@@ -44,8 +44,8 @@ public class UiHttpHandlerTest {
         write(new File(camera, "1_1.png"), "png");
         write(new File(temp.getRoot(), "secret.txt"), "secret");
 
-        UiSettings settings = new UiSettings(true, "0.0.0.0", 8088, uiDir, assets, "", 2096, "", camera, null, null);
-        SetupStore store = new SetupStore(new File(uiDir, "configuration"));
+        UiSettings settings = new UiSettings(true, "0.0.0.0", 8088, uiDir, assets, new File(uiDir, "configuration"), "", 2096, "", camera, null, null);
+        SetupStore store = new SetupStore(settings.configurationDir);
         SetupApi api = new SetupApi(store, new SetupAuthorization(TOKEN), settings, false, host -> { });
         handler = new UiHttpHandler(api, settings);
     }
@@ -106,6 +106,32 @@ public class UiHttpHandlerTest {
 
         assertEquals(200, status(post("/api/setup/reset", "", TOKEN)));
         assertFalse(JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject().get("completed").getAsBoolean());
+    }
+
+    @Test
+    public void withoutAClientFolderOnlyTheApiAndTheConfigAreServedAndAssetsFollowThePageOrigin() {
+        UiSettings apiOnly = new UiSettings(true, "0.0.0.0", 8088, null, null, temp.getRoot(), "", 2096, "", null, null, null);
+        handler = new UiHttpHandler(new SetupApi(new SetupStore(temp.getRoot()), new SetupAuthorization(TOKEN), apiOnly, false, host -> { }), apiOnly);
+
+        assertEquals(200, status(get("/")));
+        assertEquals(404, status(get("/index.html")));
+        assertEquals(404, status(get("/nitro-assets/gamedata/FurnitureData.json")));
+
+        FullHttpRequest fromCms = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/configuration/renderer-config.json");
+        fromCms.headers().set(HttpHeaderNames.HOST, "hotel.test:8088");
+        fromCms.headers().set(HttpHeaderNames.ORIGIN, "https://www.hotel.test");
+        EmbeddedChannel channel = new EmbeddedChannel(handler);
+        channel.writeInbound(fromCms);
+        FullHttpResponse response = channel.readOutbound();
+        channel.finish();
+        JsonObject renderer = JsonParser.parseString(body(response)).getAsJsonObject();
+        assertEquals("https://www.hotel.test", header(response, HttpHeaderNames.ACCESS_CONTROL_ALLOW_ORIGIN));
+        assertEquals("https://www.hotel.test/nitro-assets/gamedata", renderer.get("gamedata.url").getAsString());
+        assertEquals("http://hotel.test:8088", renderer.get("setup.api.url").getAsString());
+
+        JsonObject state = JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject();
+        assertFalse(state.getAsJsonObject("assets").has("dir"));
+        assertFalse(state.getAsJsonObject("ui").has("dir"));
     }
 
     @Test
