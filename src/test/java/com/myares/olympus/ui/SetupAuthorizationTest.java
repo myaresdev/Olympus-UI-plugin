@@ -41,4 +41,18 @@ public class SetupAuthorizationTest {
         assertTrue(a.matches("[a-z2-9]+"));
         assertFalse(a.equals(b));
     }
+
+    @Test
+    public void sessionsIssuedAfterAPasswordCheckExpire() {
+        SetupAuthorization authorization = new SetupAuthorization("fixed-token");
+        InetSocketAddress remote = new InetSocketAddress("203.0.113.9", 55000);
+        long now = 1_000_000L;
+        String session = authorization.issueSession(now);
+
+        assertTrue(authorization.allows(remote, session, now + 1));
+        assertTrue(authorization.allows(remote, " " + session + " ", now + SetupAuthorization.SESSION_TTL_MS - 1));
+        assertFalse(authorization.allows(remote, session, now + SetupAuthorization.SESSION_TTL_MS));
+        assertFalse(authorization.allows(remote, "fixed-token-but-wrong", now));
+        assertTrue(authorization.allows(remote, "fixed-token", now));
+    }
 }

@@ -28,7 +28,7 @@ public class SetupStoreTest {
         renderer.addProperty("socket.url", "ws://h:2096");
         JsonObject ui = new JsonObject();
         ui.addProperty("hotel.name", "Test");
-        store.save(renderer, ui, DiscoveredDefaults.from("h:3000", false, 3000, "", false, 2096, ""));
+        store.save(renderer, ui, DiscoveredDefaults.from(RequestOrigin.of("h:3000", null, null, null, false, 3000), "", false, 2096, ""));
 
         assertTrue(store.isCompleted());
         assertEquals("ws://h:2096", store.read(ConfigTemplates.RENDERER).get("socket.url").getAsString());

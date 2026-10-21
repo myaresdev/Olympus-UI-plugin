@@ -17,7 +17,7 @@ public class ConfigTemplatesTest {
     public void templatesShipInTheJarAndExposeEveryDiscoverableKey() throws IOException {
         JsonObject renderer = ConfigTemplates.load(ConfigTemplates.RENDERER);
         JsonObject ui = ConfigTemplates.load(ConfigTemplates.UI);
-        DiscoveredDefaults defaults = DiscoveredDefaults.from("localhost:3000", false, 3000, "", false, 2096, "");
+        DiscoveredDefaults defaults = DiscoveredDefaults.from(RequestOrigin.of("localhost:3000", null, null, null, false, 3000), "", false, 2096, "");
 
         for (String key : defaults.rendererValues().keySet()) {
             assertTrue("renderer template lacks " + key, renderer.has(key));

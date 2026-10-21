@@ -11,7 +11,7 @@ public class DiscoveredDefaultsTest {
 
     @Test
     public void everythingHangsOffTheHostTheBrowserUsed() {
-        DiscoveredDefaults defaults = DiscoveredDefaults.from("192.168.1.20:8088", false, 8088, "", false, 2096, "");
+        DiscoveredDefaults defaults = DiscoveredDefaults.from(RequestOrigin.of("192.168.1.20:8088", null, null, null, false, 8088), "", false, 2096, "");
         Map<String, String> renderer = defaults.rendererValues();
         Map<String, String> ui = defaults.uiValues();
 
@@ -31,7 +31,7 @@ public class DiscoveredDefaultsTest {
 
     @Test
     public void publicUrlAndTlsOverrideSchemeHostAndPort() {
-        DiscoveredDefaults defaults = DiscoveredDefaults.from("play.hotel.example", true, 8088, "https://play.hotel.example/", true, 2096, "https://cdn.hotel.example/camera/");
+        DiscoveredDefaults defaults = DiscoveredDefaults.from(RequestOrigin.of("play.hotel.example", null, null, null, true, 8088), "https://play.hotel.example/", true, 2096, "https://cdn.hotel.example/camera/");
 
         assertEquals("https://play.hotel.example", defaults.baseUrl());
         assertEquals("wss://play.hotel.example:2096", defaults.rendererValues().get("socket.url"));
@@ -50,14 +50,14 @@ public class DiscoveredDefaultsTest {
         assertEquals("x", DiscoveredDefaults.hostOf(":8088", "x"));
         assertEquals("x", DiscoveredDefaults.hostOf("[", "x"));
 
-        DiscoveredDefaults v6 = DiscoveredDefaults.from("[::1]:8088", false, 8088, "", false, 2096, "");
+        DiscoveredDefaults v6 = DiscoveredDefaults.from(RequestOrigin.of("[::1]:8088", null, null, null, false, 8088), "", false, 2096, "");
         assertEquals("http://[::1]:8088", v6.baseUrl());
         assertEquals("ws://[::1]:2096", v6.rendererValues().get("socket.url"));
     }
 
     @Test
     public void jsonCarriesBothValueSets() {
-        JsonObject json = DiscoveredDefaults.from(null, false, 8088, "", false, 2096, "").toJson();
+        JsonObject json = DiscoveredDefaults.from(RequestOrigin.of(null, null, null, null, false, 8088), "", false, 2096, "").toJson();
 
         assertEquals("http://127.0.0.1:8088", json.get("base.url").getAsString());
         assertEquals("http://127.0.0.1:8088/nitro-assets", json.get("assets.url").getAsString());

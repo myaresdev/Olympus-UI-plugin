@@ -7,7 +7,6 @@ import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.FullHttpResponse;
-import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.QueryStringDecoder;
@@ -16,11 +15,14 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
@@ -30,12 +32,15 @@ import java.util.function.Consumer;
 final class SetupApi {
     private static final Logger LOGGER = LoggerFactory.getLogger(SetupApi.class);
     private static final int PROBE_TIMEOUT_MS = 3000;
+    private static final int MAX_PASSWORD_FAILURES = 5;
+    private static final long PASSWORD_LOCK_MS = 2 * 60 * 1000L;
 
     private final SetupStore store;
     private final SetupAuthorization authorization;
     private final Consumer<String> onHostConfigured;
     private volatile UiSettings settings;
     private volatile boolean tls;
+    private final Map<String, long[]> passwordFailures = new ConcurrentHashMap<>();
 
     SetupApi(SetupStore store, SetupAuthorization authorization, UiSettings settings, boolean tls, Consumer<String> onHostConfigured) {
         this.store = store;
@@ -51,7 +56,7 @@ final class SetupApi {
 
     DiscoveredDefaults discover(FullHttpRequest request) {
         UiSettings current = settings;
-        return DiscoveredDefaults.from(request.headers().get(HttpHeaderNames.HOST), tls, current.port, current.publicUrl,
+        return DiscoveredDefaults.from(RequestOrigin.of(request.headers(), tls, current.port), current.publicUrl,
                 tls, current.wsPort, current.cameraUrl);
     }
 
@@ -81,6 +86,9 @@ final class SetupApi {
         if (path.equals("/api/setup") && method.equals(HttpMethod.POST)) {
             return authorized(request, remote) ? save(request) : forbidden();
         }
+        if (path.equals("/api/setup/auth") && method.equals(HttpMethod.POST)) {
+            return authenticate(request, remote);
+        }
         if (path.equals("/api/setup/reset") && method.equals(HttpMethod.POST)) {
             return authorized(request, remote) ? reset() : forbidden();
         }
@@ -105,6 +113,7 @@ final class SetupApi {
         body.addProperty("writable", store.isWritable());
         body.addProperty("loopback", SetupAuthorization.isLoopback(remote));
         body.add("discovered", discover(request).toJson());
+        body.add("auth", authState(request, remote));
 
         JsonObject emulator = new JsonObject();
         emulator.addProperty("version", Emulator.version);
@@ -125,6 +134,93 @@ final class SetupApi {
         return HttpResponses.json(HttpResponseStatus.OK, body);
     }
 
+    /** Who the {@code sso} ticket in the client URL belongs to, so the page can ask that person's password. */
+    private JsonObject authState(FullHttpRequest request, SocketAddress remote) {
+        JsonObject auth = new JsonObject();
+        auth.addProperty("required", !SetupAuthorization.isLoopback(remote));
+        auth.addProperty("min.rank", settings.setupMinRank);
+
+        List<String> tickets = new QueryStringDecoder(request.uri()).parameters().get("sso");
+        String ticket = tickets == null || tickets.isEmpty() ? null : tickets.get(0);
+        SetupAccounts.Account account = null;
+        try {
+            account = SetupAccounts.findBySsoTicket(ticket);
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> cannot look up the sso ticket", e);
+        }
+        if (account == null) {
+            auth.add("account", null);
+            return auth;
+        }
+        JsonObject who = new JsonObject();
+        who.addProperty("username", account.username);
+        who.addProperty("rank", account.rank);
+        who.addProperty("allowed", account.rank >= settings.setupMinRank);
+        auth.add("account", who);
+        return auth;
+    }
+
+    /** {@code {sso, password}} -> a session token for {@link SetupAuthorization#TOKEN_HEADER}. */
+    private FullHttpResponse authenticate(FullHttpRequest request, SocketAddress remote) {
+        String ip = remote instanceof InetSocketAddress ? ((InetSocketAddress) remote).getAddress().getHostAddress() : "unknown";
+        long now = System.currentTimeMillis();
+        long[] failures = passwordFailures.get(ip);
+        if (failures != null && failures[1] > now) {
+            return HttpResponses.error(HttpResponseStatus.TOO_MANY_REQUESTS, "too_many_attempts");
+        }
+
+        JsonObject body = parseBody(request);
+        if (body == null) {
+            return HttpResponses.error(HttpResponseStatus.BAD_REQUEST, "invalid_json");
+        }
+        String ticket = stringOrEmpty(body, "sso");
+        String password = stringOrEmpty(body, "password");
+
+        SetupAccounts.Account account;
+        try {
+            account = SetupAccounts.findBySsoTicket(ticket);
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> cannot look up the sso ticket", e);
+            return HttpResponses.error(HttpResponseStatus.INTERNAL_SERVER_ERROR, "database_error");
+        }
+        if (account == null) {
+            return HttpResponses.error(HttpResponseStatus.UNAUTHORIZED, "unknown_ticket");
+        }
+        if (account.rank < settings.setupMinRank) {
+            return HttpResponses.error(HttpResponseStatus.FORBIDDEN, "rank_too_low");
+        }
+        if (!PasswordHash.isSupported(account.passwordHash)) {
+            LOGGER.warn("Olympus UI -> password of {} is not a bcrypt hash, the setup cannot verify it", account.username);
+            return HttpResponses.error(HttpResponseStatus.BAD_REQUEST, "password_hash_unsupported");
+        }
+        if (!PasswordHash.matches(account.passwordHash, password)) {
+            recordPasswordFailure(ip, now);
+            return HttpResponses.error(HttpResponseStatus.UNAUTHORIZED, "invalid_password");
+        }
+
+        passwordFailures.remove(ip);
+        LOGGER.info("Olympus UI -> setup unlocked by {} (rank {}) from {}", account.username, account.rank, ip);
+        JsonObject response = new JsonObject();
+        response.addProperty("ok", true);
+        response.addProperty("token", authorization.issueSession(now));
+        response.addProperty("username", account.username);
+        return HttpResponses.json(HttpResponseStatus.OK, response);
+    }
+
+    private void recordPasswordFailure(String ip, long now) {
+        long[] failures = passwordFailures.computeIfAbsent(ip, key -> new long[2]);
+        failures[0]++;
+        if (failures[0] >= MAX_PASSWORD_FAILURES) {
+            failures[0] = 0;
+            failures[1] = now + PASSWORD_LOCK_MS;
+        }
+    }
+
+    private static String stringOrEmpty(JsonObject body, String key) {
+        JsonElement value = body.get(key);
+        return value == null || !value.isJsonPrimitive() ? "" : value.getAsString();
+    }
+
     private FullHttpResponse save(FullHttpRequest request) {
         JsonObject body = parseBody(request);
         if (body == null) {
@@ -141,10 +237,7 @@ final class SetupApi {
             return HttpResponses.error(HttpResponseStatus.INTERNAL_SERVER_ERROR, "write_failed");
         }
 
-        String host = DiscoveredDefaults.hostOf(request.headers().get(HttpHeaderNames.HOST), null);
-        if (host != null) {
-            onHostConfigured.accept(host);
-        }
+        onHostConfigured.accept(RequestOrigin.of(request.headers(), tls, settings.port).host);
         LOGGER.info("Olympus UI -> setup saved into {}", store.directory());
         return HttpResponses.ok("ok", true);
     }

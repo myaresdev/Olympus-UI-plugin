@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * Config values the setup page can propose without asking: everything hangs off the address
- * the browser used to reach this server (the {@code Host} header) and the websocket port the
+ * the browser used to reach this server ({@link RequestOrigin}) and the websocket port the
  * emulator already listens on.
  */
 final class DiscoveredDefaults {
@@ -25,17 +25,13 @@ final class DiscoveredDefaults {
     }
 
     /**
-     * @param hostHeader   raw {@code Host} header, may be null
+     * @param origin       address the browser used, proxy headers already applied
      * @param publicUrl    {@code olympus.ui.public.url}; when set it replaces scheme, host and port
      * @param cameraUrl    emulator {@code camera.url}; empty means "serve the photos from here"
      */
-    static DiscoveredDefaults from(String hostHeader, boolean uiTls, int uiPort, String publicUrl,
-                                   boolean wsTls, int wsPort, String cameraUrl) {
-        String host = hostOf(hostHeader, "127.0.0.1");
-        String base = publicUrl == null || publicUrl.trim().isEmpty()
-                ? (uiTls ? "https" : "http") + "://" + bracketed(host) + ":" + uiPort
-                : stripTrailingSlash(publicUrl.trim());
-        String socket = (wsTls ? "wss" : "ws") + "://" + bracketed(host) + ":" + wsPort;
+    static DiscoveredDefaults from(RequestOrigin origin, String publicUrl, boolean wsTls, int wsPort, String cameraUrl) {
+        String base = publicUrl == null || publicUrl.trim().isEmpty() ? origin.baseUrl() : stripTrailingSlash(publicUrl.trim());
+        String socket = origin.socketUrl(wsTls, wsPort);
         String camera = cameraUrl == null || cameraUrl.trim().isEmpty()
                 ? base + USERCONTENT_PATH + "/camera"
                 : stripTrailingSlash(cameraUrl.trim());
@@ -107,10 +103,6 @@ final class DiscoveredDefaults {
             return fallback;
         }
         return colon < 0 ? value : value.substring(0, colon);
-    }
-
-    private static String bracketed(String host) {
-        return host.indexOf(':') >= 0 ? "[" + host + "]" : host;
     }
 
     private static String stripTrailingSlash(String url) {

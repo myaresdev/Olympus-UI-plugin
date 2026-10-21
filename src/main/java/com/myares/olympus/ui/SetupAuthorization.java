@@ -4,18 +4,24 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.security.SecureRandom;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Writing the config is allowed from the machine running the emulator, or from anywhere with the
- * one-time token printed in the emulator log at start-up. There is no account yet at setup time.
+ * Writing the config is allowed from the machine running the emulator, from anywhere with the
+ * one-time token printed in the emulator log at start-up, or with a session token issued after a
+ * CMS account of sufficient rank confirmed its password ({@link SetupApi}).
  */
 final class SetupAuthorization {
     static final String TOKEN_HEADER = "X-Olympus-Setup-Token";
 
     private static final char[] ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789".toCharArray();
     private static final int TOKEN_LENGTH = 24;
+    static final long SESSION_TTL_MS = 30 * 60 * 1000L;
 
     private final String token;
+    private final Map<String, Long> sessions = new ConcurrentHashMap<>();
 
     SetupAuthorization() {
         this(generateToken());
@@ -30,7 +36,35 @@ final class SetupAuthorization {
     }
 
     boolean allows(SocketAddress remote, String presentedToken) {
-        return isLoopback(remote) || (presentedToken != null && constantTimeEquals(token, presentedToken.trim()));
+        return allows(remote, presentedToken, System.currentTimeMillis());
+    }
+
+    boolean allows(SocketAddress remote, String presentedToken, long now) {
+        if (isLoopback(remote)) {
+            return true;
+        }
+        if (presentedToken == null) {
+            return false;
+        }
+        String presented = presentedToken.trim();
+        return constantTimeEquals(token, presented) || isLiveSession(presented, now);
+    }
+
+    /** A fresh token valid for {@link #SESSION_TTL_MS}; expired ones are dropped on the way. */
+    String issueSession(long now) {
+        for (Iterator<Map.Entry<String, Long>> it = sessions.entrySet().iterator(); it.hasNext(); ) {
+            if (it.next().getValue() <= now) {
+                it.remove();
+            }
+        }
+        String session = generateToken();
+        sessions.put(session, now + SESSION_TTL_MS);
+        return session;
+    }
+
+    private boolean isLiveSession(String presented, long now) {
+        Long expiry = sessions.get(presented);
+        return expiry != null && expiry > now;
     }
 
     static boolean isLoopback(SocketAddress remote) {
