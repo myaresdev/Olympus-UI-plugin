@@ -41,4 +41,16 @@ public class HotelViewSceneScaleTest {
         assertEquals("dance2", HotelViewLanding.Scene.normalizeAnimation("dance2"));
         assertEquals("wave", HotelViewLanding.Scene.normalizeAnimation("wave"));
     }
+
+    @Test
+    public void theHallOfFameLayoutIsKeptOnlyWhenItIsAJsonArray() {
+        assertEquals("", HotelViewLanding.Scene.normalizeHallOfFameLayout(null));
+        assertEquals("", HotelViewLanding.Scene.normalizeHallOfFameLayout("{\"x\":1}"));
+        assertEquals("", HotelViewLanding.Scene.normalizeHallOfFameLayout("[not json"));
+        assertEquals("[{\"x\":10,\"y\":20}]", HotelViewLanding.Scene.normalizeHallOfFameLayout("[{\"x\":10,\"y\":20}]"));
+
+        StringBuilder huge = new StringBuilder("[");
+        while (huge.length() < HotelViewLanding.Scene.MAX_HALL_OF_FAME_LAYOUT_LENGTH) huge.append("1,");
+        assertEquals("", HotelViewLanding.Scene.normalizeHallOfFameLayout(huge.append("1]").toString()));
+    }
 }

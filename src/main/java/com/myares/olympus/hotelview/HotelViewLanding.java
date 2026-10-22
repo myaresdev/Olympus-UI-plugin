@@ -84,11 +84,13 @@ public final class HotelViewLanding {
         /* The own avatar faces south-east, as it always did on the hotel view. */
         public static final int DEFAULT_DIRECTION = 2;
         public static final String NO_ANIMATION = "";
+        /* Per-rank layout of the Hall of Fame avatars, a JSON array the client owns; the plugin only keeps it well-formed. */
+        public static final int MAX_HALL_OF_FAME_LAYOUT_LENGTH = 4096;
         public static final Set<String> ANIMATIONS = Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
                 NO_ANIMATION, "wave", "dance1", "dance2", "dance3", "dance4", "laugh", "blow", "idle", "sit", "lay")));
 
         public static final Scene EMPTY = new Scene("", "", "", "", -1, -1, -1, -1, -1, -1, -1, -1, false, "latest_registered", 0, Collections.<HallOfFameUser>emptyList(), DEFAULT_SCALE, DEFAULT_SCALE, DEFAULT_SCALE,
-                -1, -1, DEFAULT_SCALE, DEFAULT_DIRECTION, NO_ANIMATION);
+                -1, -1, DEFAULT_SCALE, DEFAULT_DIRECTION, NO_ANIMATION, "");
 
         public final String backgroundUrl;
         public final String leftUrl;
@@ -116,13 +118,15 @@ public final class HotelViewLanding {
         public final int avatarScale;
         public final int avatarDirection;
         public final String avatarAnimation;
+        public final String hallOfFameLayout;
 
         public Scene(String backgroundUrl, String leftUrl, String rightUrl, String drapeUrl,
                      int leftX, int leftY, int rightX, int rightY, int drapeX, int drapeY,
                      int hallOfFameX, int hallOfFameY, boolean hallOfFameEnabled, String hallOfFameMode,
                      int hallOfFameCurrencyType, List<HallOfFameUser> hallOfFameUsers,
                      int leftScale, int rightScale, int drapeScale,
-                     int avatarX, int avatarY, int avatarScale, int avatarDirection, String avatarAnimation) {
+                     int avatarX, int avatarY, int avatarScale, int avatarDirection, String avatarAnimation,
+                     String hallOfFameLayout) {
             this.backgroundUrl = backgroundUrl;
             this.leftUrl = leftUrl;
             this.rightUrl = rightUrl;
@@ -147,6 +151,7 @@ public final class HotelViewLanding {
             this.avatarScale = clampScale(avatarScale);
             this.avatarDirection = clampDirection(avatarDirection);
             this.avatarAnimation = normalizeAnimation(avatarAnimation);
+            this.hallOfFameLayout = normalizeHallOfFameLayout(hallOfFameLayout);
         }
 
         public static int clampScale(int scale) {
@@ -160,6 +165,15 @@ public final class HotelViewLanding {
 
         public static String normalizeAnimation(String animation) {
             return animation != null && ANIMATIONS.contains(animation) ? animation : NO_ANIMATION;
+        }
+
+        public static String normalizeHallOfFameLayout(String layout) {
+            if (layout == null || layout.isEmpty() || layout.length() > MAX_HALL_OF_FAME_LAYOUT_LENGTH) return "";
+            try {
+                return JsonParser.parseString(layout).isJsonArray() ? layout : "";
+            } catch (RuntimeException e) {
+                return "";
+            }
         }
     }
 
@@ -235,6 +249,7 @@ public final class HotelViewLanding {
                             + "`avatar_scale` INT NOT NULL DEFAULT 100, "
                             + "`avatar_direction` INT NOT NULL DEFAULT 2, "
                             + "`avatar_animation` VARCHAR(16) NOT NULL DEFAULT '', "
+                            + "`hall_of_fame_layout` VARCHAR(4096) NOT NULL DEFAULT '', "
                             + "PRIMARY KEY (`id`)"
                             + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
                     // Default scene: the Italian hotel artwork that ships with the nitro-assets, Hall of Fame on.
@@ -253,6 +268,7 @@ public final class HotelViewLanding {
                     { "avatar_scale", "INT NOT NULL DEFAULT 100" },
                     { "avatar_direction", "INT NOT NULL DEFAULT 2" },
                     { "avatar_animation", "VARCHAR(16) NOT NULL DEFAULT ''" },
+                    { "hall_of_fame_layout", "VARCHAR(4096) NOT NULL DEFAULT ''" },
             };
             for (String[] column : addedColumns) {
                 if (SchemaSupport.columnExists(connection, SETTINGS_TABLE, column[0])) continue;
@@ -431,7 +447,7 @@ public final class HotelViewLanding {
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
             try (PreparedStatement statement = connection.prepareStatement(
-                    "SELECT background_url, left_url, right_url, drape_url, left_x, left_y, right_x, right_y, drape_x, drape_y, hall_of_fame_x, hall_of_fame_y, hall_of_fame_enabled, hall_of_fame_mode, hall_of_fame_currency_type, left_scale, right_scale, drape_scale, avatar_x, avatar_y, avatar_scale, avatar_direction, avatar_animation FROM `" + SETTINGS_TABLE + "` WHERE id = 1");
+                    "SELECT background_url, left_url, right_url, drape_url, left_x, left_y, right_x, right_y, drape_x, drape_y, hall_of_fame_x, hall_of_fame_y, hall_of_fame_enabled, hall_of_fame_mode, hall_of_fame_currency_type, left_scale, right_scale, drape_scale, avatar_x, avatar_y, avatar_scale, avatar_direction, avatar_animation, hall_of_fame_layout FROM `" + SETTINGS_TABLE + "` WHERE id = 1");
                  ResultSet set = statement.executeQuery()) {
                 if (set.next()) {
                     boolean hallOfFameEnabled = set.getBoolean("hall_of_fame_enabled");
@@ -449,7 +465,8 @@ public final class HotelViewLanding {
                             hallOfFameEnabled, hallOfFameMode, hallOfFameCurrencyType,
                             hallOfFameEnabled ? loadHallOfFameUsers(connection, hallOfFameMode, hallOfFameCurrencyType) : Collections.<HallOfFameUser>emptyList(),
                             set.getInt("left_scale"), set.getInt("right_scale"), set.getInt("drape_scale"),
-                            set.getInt("avatar_x"), set.getInt("avatar_y"), set.getInt("avatar_scale"), set.getInt("avatar_direction"), value(set.getString("avatar_animation")));
+                            set.getInt("avatar_x"), set.getInt("avatar_y"), set.getInt("avatar_scale"), set.getInt("avatar_direction"), value(set.getString("avatar_animation")),
+                            value(set.getString("hall_of_fame_layout")));
                 }
             }
 
@@ -517,7 +534,7 @@ public final class HotelViewLanding {
     public static synchronized boolean saveScene(Scene next) {
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "UPDATE `" + SETTINGS_TABLE + "` SET background_url = ?, left_url = ?, right_url = ?, drape_url = ?, left_x = ?, left_y = ?, right_x = ?, right_y = ?, drape_x = ?, drape_y = ?, hall_of_fame_x = ?, hall_of_fame_y = ?, hall_of_fame_enabled = ?, hall_of_fame_mode = ?, hall_of_fame_currency_type = ?, left_scale = ?, right_scale = ?, drape_scale = ?, avatar_x = ?, avatar_y = ?, avatar_scale = ?, avatar_direction = ?, avatar_animation = ? WHERE id = 1")) {
+                     "UPDATE `" + SETTINGS_TABLE + "` SET background_url = ?, left_url = ?, right_url = ?, drape_url = ?, left_x = ?, left_y = ?, right_x = ?, right_y = ?, drape_x = ?, drape_y = ?, hall_of_fame_x = ?, hall_of_fame_y = ?, hall_of_fame_enabled = ?, hall_of_fame_mode = ?, hall_of_fame_currency_type = ?, left_scale = ?, right_scale = ?, drape_scale = ?, avatar_x = ?, avatar_y = ?, avatar_scale = ?, avatar_direction = ?, avatar_animation = ?, hall_of_fame_layout = ? WHERE id = 1")) {
             statement.setString(1, next.backgroundUrl);
             statement.setString(2, next.leftUrl);
             statement.setString(3, next.rightUrl);
@@ -541,6 +558,7 @@ public final class HotelViewLanding {
             statement.setInt(21, next.avatarScale);
             statement.setInt(22, next.avatarDirection);
             statement.setString(23, next.avatarAnimation);
+            statement.setString(24, next.hallOfFameLayout);
 
             if (statement.executeUpdate() != 1) return false;
 
