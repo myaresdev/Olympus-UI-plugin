@@ -21,10 +21,13 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -78,8 +81,14 @@ public final class HotelViewLanding {
         public static final int DEFAULT_SCALE = 100;
         public static final int MIN_SCALE = 10;
         public static final int MAX_SCALE = 400;
+        /* The own avatar faces south-east, as it always did on the hotel view. */
+        public static final int DEFAULT_DIRECTION = 2;
+        public static final String NO_ANIMATION = "";
+        public static final Set<String> ANIMATIONS = Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
+                NO_ANIMATION, "wave", "dance1", "dance2", "dance3", "dance4", "laugh", "blow", "idle", "sit", "lay")));
 
-        public static final Scene EMPTY = new Scene("", "", "", "", -1, -1, -1, -1, -1, -1, -1, -1, false, "latest_registered", 0, Collections.<HallOfFameUser>emptyList(), DEFAULT_SCALE, DEFAULT_SCALE, DEFAULT_SCALE);
+        public static final Scene EMPTY = new Scene("", "", "", "", -1, -1, -1, -1, -1, -1, -1, -1, false, "latest_registered", 0, Collections.<HallOfFameUser>emptyList(), DEFAULT_SCALE, DEFAULT_SCALE, DEFAULT_SCALE,
+                -1, -1, DEFAULT_SCALE, DEFAULT_DIRECTION, NO_ANIMATION);
 
         public final String backgroundUrl;
         public final String leftUrl;
@@ -101,12 +110,19 @@ public final class HotelViewLanding {
         public final int leftScale;
         public final int rightScale;
         public final int drapeScale;
+        // The viewer's own avatar: a layer of its own, so moving the left artwork no longer drags it along.
+        public final int avatarX;
+        public final int avatarY;
+        public final int avatarScale;
+        public final int avatarDirection;
+        public final String avatarAnimation;
 
         public Scene(String backgroundUrl, String leftUrl, String rightUrl, String drapeUrl,
                      int leftX, int leftY, int rightX, int rightY, int drapeX, int drapeY,
                      int hallOfFameX, int hallOfFameY, boolean hallOfFameEnabled, String hallOfFameMode,
                      int hallOfFameCurrencyType, List<HallOfFameUser> hallOfFameUsers,
-                     int leftScale, int rightScale, int drapeScale) {
+                     int leftScale, int rightScale, int drapeScale,
+                     int avatarX, int avatarY, int avatarScale, int avatarDirection, String avatarAnimation) {
             this.backgroundUrl = backgroundUrl;
             this.leftUrl = leftUrl;
             this.rightUrl = rightUrl;
@@ -126,11 +142,24 @@ public final class HotelViewLanding {
             this.leftScale = clampScale(leftScale);
             this.rightScale = clampScale(rightScale);
             this.drapeScale = clampScale(drapeScale);
+            this.avatarX = avatarX;
+            this.avatarY = avatarY;
+            this.avatarScale = clampScale(avatarScale);
+            this.avatarDirection = clampDirection(avatarDirection);
+            this.avatarAnimation = normalizeAnimation(avatarAnimation);
         }
 
         public static int clampScale(int scale) {
             if (scale <= 0) return DEFAULT_SCALE;
             return Math.max(MIN_SCALE, Math.min(MAX_SCALE, scale));
+        }
+
+        public static int clampDirection(int direction) {
+            return direction >= 0 && direction <= 7 ? direction : DEFAULT_DIRECTION;
+        }
+
+        public static String normalizeAnimation(String animation) {
+            return animation != null && ANIMATIONS.contains(animation) ? animation : NO_ANIMATION;
         }
     }
 
@@ -201,6 +230,11 @@ public final class HotelViewLanding {
                             + "`left_scale` INT NOT NULL DEFAULT 100, "
                             + "`right_scale` INT NOT NULL DEFAULT 100, "
                             + "`drape_scale` INT NOT NULL DEFAULT 100, "
+                            + "`avatar_x` INT NOT NULL DEFAULT -1, "
+                            + "`avatar_y` INT NOT NULL DEFAULT -1, "
+                            + "`avatar_scale` INT NOT NULL DEFAULT 100, "
+                            + "`avatar_direction` INT NOT NULL DEFAULT 2, "
+                            + "`avatar_animation` VARCHAR(16) NOT NULL DEFAULT '', "
                             + "PRIMARY KEY (`id`)"
                             + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
                     // Default scene: the Italian hotel artwork that ships with the nitro-assets, Hall of Fame on.
@@ -210,13 +244,23 @@ public final class HotelViewLanding {
                 LOGGER.info("Olympus UI -> table {} created.", SETTINGS_TABLE);
             }
 
-            for (String column : new String[] { "left_scale", "right_scale", "drape_scale" }) {
-                if (SchemaSupport.columnExists(connection, SETTINGS_TABLE, column)) continue;
+            String[][] addedColumns = {
+                    { "left_scale", "INT NOT NULL DEFAULT 100" },
+                    { "right_scale", "INT NOT NULL DEFAULT 100" },
+                    { "drape_scale", "INT NOT NULL DEFAULT 100" },
+                    { "avatar_x", "INT NOT NULL DEFAULT -1" },
+                    { "avatar_y", "INT NOT NULL DEFAULT -1" },
+                    { "avatar_scale", "INT NOT NULL DEFAULT 100" },
+                    { "avatar_direction", "INT NOT NULL DEFAULT 2" },
+                    { "avatar_animation", "VARCHAR(16) NOT NULL DEFAULT ''" },
+            };
+            for (String[] column : addedColumns) {
+                if (SchemaSupport.columnExists(connection, SETTINGS_TABLE, column[0])) continue;
 
                 try (Statement statement = connection.createStatement()) {
-                    statement.executeUpdate("ALTER TABLE `" + SETTINGS_TABLE + "` ADD COLUMN `" + column + "` INT NOT NULL DEFAULT 100");
+                    statement.executeUpdate("ALTER TABLE `" + SETTINGS_TABLE + "` ADD COLUMN `" + column[0] + "` " + column[1]);
                 }
-                LOGGER.info("Olympus UI -> column {}.{} added.", SETTINGS_TABLE, column);
+                LOGGER.info("Olympus UI -> column {}.{} added.", SETTINGS_TABLE, column[0]);
             }
 
             if (!SchemaSupport.tableExists(connection, SLOTS_TABLE)) {
@@ -387,7 +431,7 @@ public final class HotelViewLanding {
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
             try (PreparedStatement statement = connection.prepareStatement(
-                    "SELECT background_url, left_url, right_url, drape_url, left_x, left_y, right_x, right_y, drape_x, drape_y, hall_of_fame_x, hall_of_fame_y, hall_of_fame_enabled, hall_of_fame_mode, hall_of_fame_currency_type, left_scale, right_scale, drape_scale FROM `" + SETTINGS_TABLE + "` WHERE id = 1");
+                    "SELECT background_url, left_url, right_url, drape_url, left_x, left_y, right_x, right_y, drape_x, drape_y, hall_of_fame_x, hall_of_fame_y, hall_of_fame_enabled, hall_of_fame_mode, hall_of_fame_currency_type, left_scale, right_scale, drape_scale, avatar_x, avatar_y, avatar_scale, avatar_direction, avatar_animation FROM `" + SETTINGS_TABLE + "` WHERE id = 1");
                  ResultSet set = statement.executeQuery()) {
                 if (set.next()) {
                     boolean hallOfFameEnabled = set.getBoolean("hall_of_fame_enabled");
@@ -404,7 +448,8 @@ public final class HotelViewLanding {
                             set.getInt("hall_of_fame_x"), set.getInt("hall_of_fame_y"),
                             hallOfFameEnabled, hallOfFameMode, hallOfFameCurrencyType,
                             hallOfFameEnabled ? loadHallOfFameUsers(connection, hallOfFameMode, hallOfFameCurrencyType) : Collections.<HallOfFameUser>emptyList(),
-                            set.getInt("left_scale"), set.getInt("right_scale"), set.getInt("drape_scale"));
+                            set.getInt("left_scale"), set.getInt("right_scale"), set.getInt("drape_scale"),
+                            set.getInt("avatar_x"), set.getInt("avatar_y"), set.getInt("avatar_scale"), set.getInt("avatar_direction"), value(set.getString("avatar_animation")));
                 }
             }
 
@@ -472,7 +517,7 @@ public final class HotelViewLanding {
     public static synchronized boolean saveScene(Scene next) {
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "UPDATE `" + SETTINGS_TABLE + "` SET background_url = ?, left_url = ?, right_url = ?, drape_url = ?, left_x = ?, left_y = ?, right_x = ?, right_y = ?, drape_x = ?, drape_y = ?, hall_of_fame_x = ?, hall_of_fame_y = ?, hall_of_fame_enabled = ?, hall_of_fame_mode = ?, hall_of_fame_currency_type = ?, left_scale = ?, right_scale = ?, drape_scale = ? WHERE id = 1")) {
+                     "UPDATE `" + SETTINGS_TABLE + "` SET background_url = ?, left_url = ?, right_url = ?, drape_url = ?, left_x = ?, left_y = ?, right_x = ?, right_y = ?, drape_x = ?, drape_y = ?, hall_of_fame_x = ?, hall_of_fame_y = ?, hall_of_fame_enabled = ?, hall_of_fame_mode = ?, hall_of_fame_currency_type = ?, left_scale = ?, right_scale = ?, drape_scale = ?, avatar_x = ?, avatar_y = ?, avatar_scale = ?, avatar_direction = ?, avatar_animation = ? WHERE id = 1")) {
             statement.setString(1, next.backgroundUrl);
             statement.setString(2, next.leftUrl);
             statement.setString(3, next.rightUrl);
@@ -491,6 +536,11 @@ public final class HotelViewLanding {
             statement.setInt(16, next.leftScale);
             statement.setInt(17, next.rightScale);
             statement.setInt(18, next.drapeScale);
+            statement.setInt(19, next.avatarX);
+            statement.setInt(20, next.avatarY);
+            statement.setInt(21, next.avatarScale);
+            statement.setInt(22, next.avatarDirection);
+            statement.setString(23, next.avatarAnimation);
 
             if (statement.executeUpdate() != 1) return false;
 

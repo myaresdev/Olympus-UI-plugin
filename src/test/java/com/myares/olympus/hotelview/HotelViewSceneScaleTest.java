@@ -23,5 +23,22 @@ public class HotelViewSceneScaleTest {
         assertEquals(100, HotelViewLanding.Scene.EMPTY.leftScale);
         assertEquals(100, HotelViewLanding.Scene.EMPTY.rightScale);
         assertEquals(100, HotelViewLanding.Scene.EMPTY.drapeScale);
+        assertEquals(100, HotelViewLanding.Scene.EMPTY.avatarScale);
+    }
+
+    @Test
+    public void theAvatarFacesSouthEastUnlessToldOtherwise() {
+        assertEquals(2, HotelViewLanding.Scene.EMPTY.avatarDirection);
+        assertEquals(2, HotelViewLanding.Scene.clampDirection(-1));
+        assertEquals(2, HotelViewLanding.Scene.clampDirection(8));
+        assertEquals(6, HotelViewLanding.Scene.clampDirection(6));
+    }
+
+    @Test
+    public void unknownAnimationsFallBackToStanding() {
+        assertEquals("", HotelViewLanding.Scene.normalizeAnimation(null));
+        assertEquals("", HotelViewLanding.Scene.normalizeAnimation("moonwalk"));
+        assertEquals("dance2", HotelViewLanding.Scene.normalizeAnimation("dance2"));
+        assertEquals("wave", HotelViewLanding.Scene.normalizeAnimation("wave"));
     }
 }

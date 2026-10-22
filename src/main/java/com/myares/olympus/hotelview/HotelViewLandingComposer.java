@@ -63,6 +63,11 @@ public class HotelViewLandingComposer extends MessageComposer {
         this.response.appendInt(this.scene.leftScale);
         this.response.appendInt(this.scene.rightScale);
         this.response.appendInt(this.scene.drapeScale);
+        this.response.appendInt(this.scene.avatarX);
+        this.response.appendInt(this.scene.avatarY);
+        this.response.appendInt(this.scene.avatarScale);
+        this.response.appendInt(this.scene.avatarDirection);
+        this.response.appendString(this.scene.avatarAnimation);
 
         return this.response;
     }

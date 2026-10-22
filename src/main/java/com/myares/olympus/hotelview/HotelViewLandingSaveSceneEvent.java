@@ -26,17 +26,28 @@ public class HotelViewLandingSaveSceneEvent extends MessageHandler {
         int leftScale = optionalInt(HotelViewLanding.Scene.DEFAULT_SCALE);
         int rightScale = optionalInt(HotelViewLanding.Scene.DEFAULT_SCALE);
         int drapeScale = optionalInt(HotelViewLanding.Scene.DEFAULT_SCALE);
+        // The own avatar layer came after the scales, same rule.
+        int avatarX = optionalInt(-1);
+        int avatarY = optionalInt(-1);
+        int avatarScale = optionalInt(HotelViewLanding.Scene.DEFAULT_SCALE);
+        int avatarDirection = optionalInt(HotelViewLanding.Scene.DEFAULT_DIRECTION);
+        String avatarAnimation = optionalString(HotelViewLanding.Scene.NO_ANIMATION);
 
         HotelViewLanding.saveScene(new HotelViewLanding.Scene(
                 backgroundUrl, leftUrl, rightUrl, drapeUrl,
                 leftX, leftY, rightX, rightY, drapeX, drapeY,
                 hallOfFameX, hallOfFameY, hallOfFameEnabled, hallOfFameMode, hallOfFameCurrencyType,
                 Collections.<HotelViewLanding.HallOfFameUser>emptyList(),
-                leftScale, rightScale, drapeScale));
+                leftScale, rightScale, drapeScale,
+                avatarX, avatarY, avatarScale, avatarDirection, avatarAnimation));
     }
 
     private int optionalInt(int fallback) {
         return this.packet.bytesAvailable() >= 4 ? this.packet.readInt() : fallback;
+    }
+
+    private String optionalString(String fallback) {
+        return this.packet.bytesAvailable() >= 2 ? this.packet.readString() : fallback;
     }
 
     static String limited(String value) {
