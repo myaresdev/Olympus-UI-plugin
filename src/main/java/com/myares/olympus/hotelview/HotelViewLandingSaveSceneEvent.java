@@ -11,19 +11,32 @@ public class HotelViewLandingSaveSceneEvent extends MessageHandler {
     public void handle() throws Exception {
         if (!HotelViewLanding.canEdit(this.client.getHabbo())) return;
 
+        String backgroundUrl = limited(this.packet.readString());
+        String leftUrl = limited(this.packet.readString());
+        String rightUrl = limited(this.packet.readString());
+        String drapeUrl = limited(this.packet.readString());
+        int leftX = this.packet.readInt(), leftY = this.packet.readInt();
+        int rightX = this.packet.readInt(), rightY = this.packet.readInt();
+        int drapeX = this.packet.readInt(), drapeY = this.packet.readInt();
+        int hallOfFameX = this.packet.readInt(), hallOfFameY = this.packet.readInt();
+        boolean hallOfFameEnabled = this.packet.readBoolean();
+        String hallOfFameMode = this.packet.readString();
+        int hallOfFameCurrencyType = this.packet.readInt();
+        // Scales were appended later: a client built before them stops here.
+        int leftScale = optionalInt(HotelViewLanding.Scene.DEFAULT_SCALE);
+        int rightScale = optionalInt(HotelViewLanding.Scene.DEFAULT_SCALE);
+        int drapeScale = optionalInt(HotelViewLanding.Scene.DEFAULT_SCALE);
+
         HotelViewLanding.saveScene(new HotelViewLanding.Scene(
-                limited(this.packet.readString()),
-                limited(this.packet.readString()),
-                limited(this.packet.readString()),
-                limited(this.packet.readString()),
-                this.packet.readInt(), this.packet.readInt(),
-                this.packet.readInt(), this.packet.readInt(),
-                this.packet.readInt(), this.packet.readInt(),
-                this.packet.readInt(), this.packet.readInt(),
-                this.packet.readBoolean(),
-                this.packet.readString(),
-                this.packet.readInt(),
-                Collections.<HotelViewLanding.HallOfFameUser>emptyList()));
+                backgroundUrl, leftUrl, rightUrl, drapeUrl,
+                leftX, leftY, rightX, rightY, drapeX, drapeY,
+                hallOfFameX, hallOfFameY, hallOfFameEnabled, hallOfFameMode, hallOfFameCurrencyType,
+                Collections.<HotelViewLanding.HallOfFameUser>emptyList(),
+                leftScale, rightScale, drapeScale));
+    }
+
+    private int optionalInt(int fallback) {
+        return this.packet.bytesAvailable() >= 4 ? this.packet.readInt() : fallback;
     }
 
     static String limited(String value) {
