@@ -12,7 +12,7 @@ import java.sql.Statement;
 public final class FurniStyleMigration {
     private static final Logger LOGGER = LoggerFactory.getLogger(FurniStyleMigration.class);
 
-    static final String TABLE = "olympus_furni_style";
+    public static final String TABLE = "olympus_furni_style";
 
     private FurniStyleMigration() {
     }

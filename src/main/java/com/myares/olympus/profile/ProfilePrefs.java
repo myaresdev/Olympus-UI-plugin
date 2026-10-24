@@ -22,13 +22,13 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ProfilePrefs {
     private static final Logger LOGGER = LoggerFactory.getLogger(ProfilePrefs.class);
 
-    static final String TABLE = "users_settings";
-    static final String HIDE_PROFILE = "hide_profile";
-    static final String CHAT_MODE = "chat_mode";
-    static final String CHAT_BUBBLE_WIDTH = "chat_bubble_width";
-    static final String CHAT_SCROLL_SPEED = "chat_scroll_speed";
-    static final String ONLINE_INDICATOR = "online_indicator_preference";
-    static final String WIRED_WHISPER_DISABLED = "wired_whisper_disabled";
+    public static final String TABLE = "users_settings";
+    public static final String HIDE_PROFILE = "hide_profile";
+    public static final String CHAT_MODE = "chat_mode";
+    public static final String CHAT_BUBBLE_WIDTH = "chat_bubble_width";
+    public static final String CHAT_SCROLL_SPEED = "chat_scroll_speed";
+    public static final String ONLINE_INDICATOR = "online_indicator_preference";
+    public static final String WIRED_WHISPER_DISABLED = "wired_whisper_disabled";
 
     public static final class Prefs {
         public final boolean hideOnline;

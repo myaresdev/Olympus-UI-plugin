@@ -35,7 +35,7 @@ public final class WiredAccess {
     private static final int ALLOWED_INSPECT_MASK = EVERYONE | USERS_WITH_RIGHTS | GROUP_MEMBERS | GROUP_ADMINS;
     private static final int ALLOWED_MODIFY_MASK = USERS_WITH_RIGHTS | GROUP_MEMBERS | GROUP_ADMINS;
 
-    static final String TABLE = "olympus_wired_room_settings";
+    public static final String TABLE = "olympus_wired_room_settings";
     static final String RANK_SETTING = "olympus.wired.rank_name";
     static final String DEFAULT_RANK = "Founder";
 

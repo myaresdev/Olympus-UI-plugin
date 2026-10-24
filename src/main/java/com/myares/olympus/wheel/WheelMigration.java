@@ -17,6 +17,7 @@ import java.sql.Statement;
  * prize editor is reachable without touching the database by hand.
  */
 public final class WheelMigration {
+    public static final String[] TABLES = {"wheel_prizes", "wheel_user_state", "wheel_recent_wins"};
     private static final Logger LOGGER = LoggerFactory.getLogger(WheelMigration.class);
 
     private static final String SEED_PERMISSION = "acc_supporttool";

@@ -23,7 +23,7 @@ public final class HotLooks {
     public static final int GET_HOT_LOOKS = 9360;
     public static final int HOT_LOOKS = 9360;
 
-    static final String TABLE = "olympus_hot_looks";
+    public static final String TABLE = "olympus_hot_looks";
     static final int MAX_COUNT = 50;
 
     private static final String[][] SEED = {

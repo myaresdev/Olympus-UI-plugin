@@ -36,7 +36,7 @@ public final class UserWordFilter {
 
     public static final String MASK = "bobba";
     static final int MAX_WORD_LENGTH = 64;
-    static final String TABLE = "olympus_user_wordfilter";
+    public static final String TABLE = "olympus_user_wordfilter";
 
     private static final ConcurrentHashMap<Integer, List<String>> CACHE = new ConcurrentHashMap<>();
 

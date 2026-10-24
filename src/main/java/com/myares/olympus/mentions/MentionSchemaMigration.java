@@ -17,9 +17,9 @@ import java.sql.Statement;
 public final class MentionSchemaMigration {
     private static final Logger LOGGER = LoggerFactory.getLogger(MentionSchemaMigration.class);
 
-    static final String TABLE = "habbo_mentions";
-    static final String SETTINGS_TABLE = "users_settings";
-    static final String[] SETTINGS_COLUMNS = {"mentions_enabled", "mass_mentions_enabled"};
+    public static final String TABLE = "habbo_mentions";
+    public static final String SETTINGS_TABLE = "users_settings";
+    public static final String[] SETTINGS_COLUMNS = {"mentions_enabled", "mass_mentions_enabled"};
 
     private MentionSchemaMigration() {
     }

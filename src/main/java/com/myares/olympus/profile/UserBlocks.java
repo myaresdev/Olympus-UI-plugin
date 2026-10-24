@@ -28,7 +28,7 @@ public final class UserBlocks {
     public static final int BLOCK_LIST = 2649;
     public static final int BLOCK_RESULT = 366;
 
-    static final String TABLE = "olympus_user_blocks";
+    public static final String TABLE = "olympus_user_blocks";
 
     private static final ConcurrentHashMap<Integer, List<Integer>> CACHE = new ConcurrentHashMap<>();
 

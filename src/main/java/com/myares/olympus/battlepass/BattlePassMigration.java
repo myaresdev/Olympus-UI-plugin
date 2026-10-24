@@ -15,6 +15,7 @@ import java.sql.Statement;
  * so a fresh hotel has something to show without touching the database by hand.
  */
 public final class BattlePassMigration {
+    public static final String[] TABLES = {"olympus_battlepass_seasons", "olympus_battlepass_tiers", "olympus_battlepass_progress", "olympus_battlepass_claims"};
     private static final Logger LOGGER = LoggerFactory.getLogger(BattlePassMigration.class);
 
     private static final int SEASON_DAYS = 60;

@@ -45,9 +45,9 @@ public final class NickIcons {
     static final Set<String> DISPLAY_ORDERS = new HashSet<>(Arrays.asList(
             "icon-prefix-name", "prefix-icon-name", "name-icon-prefix", "name-prefix-icon", "icon-name-prefix", "prefix-name-icon"));
 
-    static final String CATALOG_TABLE = "olympus_nick_icons";
-    static final String OWNED_TABLE = "olympus_users_nick_icons";
-    static final String ORDER_TABLE = "olympus_users_display_order";
+    public static final String CATALOG_TABLE = "olympus_nick_icons";
+    public static final String OWNED_TABLE = "olympus_users_nick_icons";
+    public static final String ORDER_TABLE = "olympus_users_display_order";
 
     /* Credits are not a points type in Arcturus: the catalog row uses -1 to charge credits instead. */
     public static final int POINTS_TYPE_CREDITS = -1;

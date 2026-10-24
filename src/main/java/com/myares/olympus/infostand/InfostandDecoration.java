@@ -24,7 +24,7 @@ public final class InfostandDecoration {
 
     public static final int SAVE_DECORATION = 1031;
 
-    static final String TABLE = "olympus_users_infostand";
+    public static final String TABLE = "olympus_users_infostand";
 
     public static final class Decoration {
         public final int background;

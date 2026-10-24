@@ -37,7 +37,7 @@ public final class DiscordLinks {
     public static final int DISCORD_STATUS_REQUEST = 10302;
     public static final int DISCORD_LINK_STATUS = 5300;
 
-    static final String TABLE = "olympus_discord_links";
+    public static final String TABLE = "olympus_discord_links";
     static final String CLIENT_ID_SETTING = "olympus.discord.client_id";
     static final String CLIENT_SECRET_SETTING = "olympus.discord.client_secret";
     static final String REDIRECT_URI_SETTING = "olympus.discord.redirect_uri";

@@ -46,10 +46,10 @@ public final class HotelViewLanding {
     public static final int LANDING_VOTE = 9413;
     public static final int LANDING_RESET_VOTES = 9414;
 
-    static final String SETTINGS_TABLE = "hotelview_landing_settings";
-    static final String SLOTS_TABLE = "hotelview_landing_slots";
-    static final String VOTES_TABLE = "hotelview_landing_votes";
-    static final String GOAL_REWARDS_TABLE = "hotelview_landing_goal_rewards";
+    public static final String SETTINGS_TABLE = "hotelview_landing_settings";
+    public static final String SLOTS_TABLE = "hotelview_landing_slots";
+    public static final String VOTES_TABLE = "hotelview_landing_votes";
+    public static final String GOAL_REWARDS_TABLE = "hotelview_landing_goal_rewards";
     static final int MAX_SLOTS = 5;
     private static final String DEFAULT_LEFT_URL = "${images.url}/reception/it.png";
     private static final String DEFAULT_RIGHT_URL = "${images.url}/reception/sg_right.png";
