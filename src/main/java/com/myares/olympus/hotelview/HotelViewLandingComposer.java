@@ -69,6 +69,10 @@ public class HotelViewLandingComposer extends MessageComposer {
         this.response.appendInt(this.scene.avatarDirection);
         this.response.appendString(this.scene.avatarAnimation);
         this.response.appendString(this.scene.hallOfFameLayout);
+        // Day/night schedule plus the clock it is read against: internet time, in the hotel's zone.
+        this.response.appendString(this.scene.backgroundSchedule);
+        this.response.appendInt(HotelClock.nowSeconds());
+        this.response.appendString(HotelClock.timeZone());
 
         return this.response;
     }

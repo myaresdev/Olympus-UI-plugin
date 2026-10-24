@@ -33,6 +33,7 @@ public class HotelViewLandingSaveSceneEvent extends MessageHandler {
         int avatarDirection = optionalInt(HotelViewLanding.Scene.DEFAULT_DIRECTION);
         String avatarAnimation = optionalString(HotelViewLanding.Scene.NO_ANIMATION);
         String hallOfFameLayout = optionalString("");
+        String backgroundSchedule = optionalString("");
 
         HotelViewLanding.saveScene(new HotelViewLanding.Scene(
                 backgroundUrl, leftUrl, rightUrl, drapeUrl,
@@ -40,7 +41,7 @@ public class HotelViewLandingSaveSceneEvent extends MessageHandler {
                 hallOfFameX, hallOfFameY, hallOfFameEnabled, hallOfFameMode, hallOfFameCurrencyType,
                 Collections.<HotelViewLanding.HallOfFameUser>emptyList(),
                 leftScale, rightScale, drapeScale,
-                avatarX, avatarY, avatarScale, avatarDirection, avatarAnimation, hallOfFameLayout));
+                avatarX, avatarY, avatarScale, avatarDirection, avatarAnimation, hallOfFameLayout, backgroundSchedule));
     }
 
     private int optionalInt(int fallback) {
