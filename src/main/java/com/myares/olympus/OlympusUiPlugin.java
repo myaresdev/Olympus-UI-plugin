@@ -49,6 +49,11 @@ import com.myares.olympus.camera.SaveRoomPictureEvent;
 import com.myares.olympus.camera.SaveRoomThumbnailEvent;
 import com.myares.olympus.catalog.ClubExtendConfirmEvent;
 import com.myares.olympus.commands.AvailableCommandsComposer;
+import com.myares.olympus.custombadges.CustomBadgeDeleteEvent;
+import com.myares.olympus.custombadges.CustomBadgeSaveEvent;
+import com.myares.olympus.custombadges.CustomBadgeTextsRequestEvent;
+import com.myares.olympus.custombadges.CustomBadges;
+import com.myares.olympus.custombadges.CustomBadgesRequestEvent;
 import com.myares.olympus.discord.DiscordLinkRequestEvent;
 import com.myares.olympus.discord.DiscordLinks;
 import com.myares.olympus.discord.DiscordStatusRequestEvent;
@@ -403,6 +408,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         HotelViewLanding.migrate();
         NickIcons.migrate();
         InfostandDecoration.migrate();
+        CustomBadges.migrate();
         BattlePassManager.get().trackOnlineUsers();
         installPacketHandlers();
         startWebSocket();
@@ -487,6 +493,10 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, NickIcons.SET_ACTIVE_NICK_ICON, SetActiveNickIconEvent.class);
             PacketOverrides.replaceHandler(packets, NickIcons.SET_DISPLAY_ORDER, SetDisplayOrderEvent.class);
             PacketOverrides.replaceHandler(packets, InfostandDecoration.SAVE_DECORATION, SaveInfostandDecorationEvent.class);
+            PacketOverrides.replaceHandler(packets, CustomBadges.REQUEST_LIST, CustomBadgesRequestEvent.class);
+            PacketOverrides.replaceHandler(packets, CustomBadges.SAVE, CustomBadgeSaveEvent.class);
+            PacketOverrides.replaceHandler(packets, CustomBadges.DELETE, CustomBadgeDeleteEvent.class);
+            PacketOverrides.replaceHandler(packets, CustomBadges.REQUEST_TEXTS, CustomBadgeTextsRequestEvent.class);
 
             LOGGER.info("Olympus UI -> packets {}, {} and {}-{} registered, 8 stock handlers replaced.", REQUEST_FRIEND_ROOMS, DELETE_INVENTORY_ITEMS, MentionManager.REQUEST_MENTIONS, MentionManager.DELETE_MENTION);
         } catch (Exception e) {
