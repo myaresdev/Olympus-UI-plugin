@@ -26,8 +26,8 @@ public final class Credits {
     public static final int CHALLENGE = 9460;
     public static final int RESPONSE = 9460;
 
-    /** sha256 of {"author":"MyAres","line":"Olympus UI by MyAres x HABBZ Hotel","org":"OION Labs","product":"Olympus UI","url":"https://github.com/myaresdev/Olympus-UI"} */
-    public static final String EXPECTED_DIGEST = "bc6a94a0a6d38b431fc9cd8207d38473980d84f383727157ea87a8ef44065477";
+    /** sha256 of the canonical JSON of OLYMPUS_CREDITS (olympus-ui/src/credits.ts); regenerate with `node -e "import('./scripts/credits-digest.mjs').then(m => console.log(m.creditsDigest()))"` in olympus-ui. */
+    public static final String EXPECTED_DIGEST = "d06c81f341a75845eb5201fb8a045c8ce05b75a9671548306734d42b65ed96bc";
 
     public static final long TIMEOUT_MS = 15_000L;
 
