@@ -48,6 +48,8 @@ import com.myares.olympus.camera.SaveRoomPictureEvent;
 import com.myares.olympus.camera.SaveRoomThumbnailEvent;
 import com.myares.olympus.catalog.ClubExtendConfirmEvent;
 import com.myares.olympus.commands.AvailableCommandsComposer;
+import com.myares.olympus.credits.Credits;
+import com.myares.olympus.credits.CreditsResponseEvent;
 import com.myares.olympus.custombadges.CustomBadgeDeleteEvent;
 import com.myares.olympus.custombadges.CustomBadgeSaveEvent;
 import com.myares.olympus.custombadges.CustomBadgeTextsRequestEvent;
@@ -344,6 +346,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         if (event.habbo != null && !event.isCancelled()) {
             BattlePassManager.get().onLogin(event.habbo);
             sendAvailableCommands(event.habbo);
+            Credits.challenge(event.habbo);
         }
     }
 
@@ -363,6 +366,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
     @EventHandler
     public void onUserDisconnect(UserDisconnectEvent event) {
         if (event.habbo != null) {
+            Credits.forget(event.habbo.getHabboInfo().getId());
             MentionManager.get().forgetPreferences(event.habbo.getHabboInfo().getId());
             UserWordFilter.forget(event.habbo.getHabboInfo().getId());
             WheelManager.get().forget(event.habbo.getHabboInfo().getId());
@@ -470,6 +474,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, CustomBadges.SAVE, CustomBadgeSaveEvent.class);
             PacketOverrides.replaceHandler(packets, CustomBadges.DELETE, CustomBadgeDeleteEvent.class);
             PacketOverrides.replaceHandler(packets, CustomBadges.REQUEST_TEXTS, CustomBadgeTextsRequestEvent.class);
+            PacketOverrides.replaceHandler(packets, Credits.RESPONSE, CreditsResponseEvent.class);
 
             LOGGER.info("Olympus UI -> packets {}, {} and {}-{} registered, 8 stock handlers replaced.", REQUEST_FRIEND_ROOMS, DELETE_INVENTORY_ITEMS, MentionManager.REQUEST_MENTIONS, MentionManager.DELETE_MENTION);
         } catch (Exception e) {
