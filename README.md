@@ -1,99 +1,8 @@
-# Olympus UI by MyAres — plugin per Arcturus Morningstar 3.5.5
-
-Lato server di [Olympus-UI](https://github.com/myaresdev/Olympus-UI) e [Olympus-renderer](https://github.com/myaresdev/Olympus-renderer). Tutto quello che il client aggiunge a Nitro — menzioni, Battle Pass, hotel view, Builders Tool, classifiche, telefono, Discord… — ha qui la sua parte server, in un unico jar da copiare in `plugins/`. Il sorgente dell'emulatore non viene modificato: funziona su un Arcturus 3.5.5 stock.
+# Olympus UI by MyAres — plugin for Arcturus Morningstar 3.5.5
 
 Server side of [Olympus-UI](https://github.com/myaresdev/Olympus-UI) and [Olympus-renderer](https://github.com/myaresdev/Olympus-renderer). Everything the client adds on top of Nitro — mentions, Battle Pass, hotel view, Builders Tool, leaderboards, phone, Discord… — has its server half here, in a single jar dropped into `plugins/`. The emulator source is never patched: it runs on a stock Arcturus 3.5.5.
 
----
-
-## 🇮🇹
-
-### Override di handler stock
-
-Arcturus non espone hook sui pacchetti in uscita. Gli handler stock da correggere vengono sostituiti tramite `PacketOverrides.replaceHandler` (riflessione sul campo privato `PacketManager.incoming`), senza modificare il sorgente dell'emulatore.
-
-- `RequestInitFriends` (2781), `SearchUser` (1210): il look veniva inviato solo per gli utenti online (retaggio del client Flash); gli amici offline comparivano senza avatar. Il look è sempre incluso.
-- `UserWearBadge` (644): cinque distintivi fissi → legge `hotel.badges.max.slots` e si ferma a fine pacchetto.
-- `SaveWardrobe` (800): guardaroba limitato agli slot 0-8 → qualsiasi slot valido; look vuoto = cancellazione dello slot; l'UPDATE aggiorna anche il genere.
-- `RenderRoomThumbnail` / `RenderRoomPicture`: Arcturus 3.5.5 inoltra le foto a un camera server esterno non più esistente («camera disabilitata»). Le foto vengono salvate su file nella cartella configurata.
-- `DeleteInventoryItems` (10018): il pacchetto del cestino dell'inventario non aveva handler. Portato da Polaris.
-- `RequestRoomSettings` / `RequestRoomBannedUsers`: accessibili anche con `acc_anyroomowner`.
-- `HabboClubExtendConfirm` (352): conferma di estensione HC, assente lato server.
-
-### WebSocket
-
-Sostituisce `NitroWebsockets-3.2.jar`.
-
-- Stessi event loop del GameServer, nessun thread aggiuntivo.
-- Handler `@Sharable` dove privi di stato; whitelist Origin parsata una sola volta.
-- Nessun `LoggingHandler` né `GamePolicyDecoder` per connessione; bootstrap dell'emulatore non modificato.
-- TLS automatico se esistono `ssl/cert.pem` e `ssl/privkey.pem`.
-- Pipeline dettagliata nella sezione in fondo al file.
-
-### Starter kit (API di setup e configurazione del client)
-
-Package `com.myares.olympus.ui`. Ogni cosa resta a casa propria: il client (Olympus UI) e gli asset Nitro stanno sul web server del CMS, l'emulatore espone solo l'API di setup e i due file di configurazione del client. La UI li legge da qui (`client-mode.json` → `plainConfigBaseUrl: http://<emulatore>:8088/configuration/`), e finché il setup non è fatto mostra il wizard all'URL del CMS.
-
-- `UiHttpServer`: Netty su `olympus.ui.host:olympus.ui.port` (default `0.0.0.0:8088`; **non** 3000, che è il listener TCP stock `game.port`), stessi event loop del websocket, bootstrap proprio, letture da disco su un pool dedicato di 4 thread. Parte se `olympus.ui.enabled` (default `1`). TLS con gli stessi `ssl/cert.pem` + `ssl/privkey.pem` del websocket.
-- Rotte: `/configuration/renderer-config.json` e `/configuration/ui-config.json` → `SetupStore`, con CORS per qualunque origine (la pagina sta sul CMS); `/api/setup/*`; `/` → avviso testuale. Opzionali, solo se le chiavi sono impostate: `olympus.ui.dir` → serve anche la build della UI (fallback SPA), `olympus.ui.assets.dir` → `/nitro-assets/*` (attesi `bundled/` e `gamedata/`); `/usercontent/camera/*`, `/usercontent/camera/thumbnail/*`, `/usercontent/voice/*` → le cartelle `imager.location.output.*` dove il plugin salva foto e vocali.
-- `SetupStore`: i due file (più `setup.json`) vivono in `olympus.ui.configuration.dir` (default `plugins/olympus-ui/`). Finché non esistono, la UI riceve il template nel jar (`src/main/resources/templates/`) con i valori scoperti da `DiscoveredDefaults` (`RequestOrigin`: header `Host`, oppure `X-Forwarded-Proto`/`X-Forwarded-Host`/`X-Forwarded-Port` quando c'è un reverse proxy o Cloudflare davanti → `socket.url`, `api.url`, `setup.api.url`; con `https` pubblico il WebSocket proposto è `wss`; l'header `Origin` della pagina dà il sito → `url.prefix`, `asset.url`, `gamedata.url`, … puntano al CMS, a meno che `olympus.ui.assets.dir` sia impostato) e `setup.completed: false`: il client mostra la pagina di setup invece dell'hotel. `olympus.ui.public.url` sostituisce schema, host e porta quando il proxy non manda gli header.
-- API: `GET /api/setup/state` (stato, valori scoperti, versione emulatore, assets presenti, cartella scrivibile); `POST /api/setup` con `{ "renderer": {…}, "ui": {…} }` (override per chiave sul template, scrittura atomica, aggiunge l'host della pagina alla `websockets.whitelist` e la persiste); `POST /api/setup/reset`; `GET /api/setup/probe?url=` (HEAD lato server, evita i falsi negativi CORS). Le scritture passano da `SetupAuthorization` (anche da loopback): header `X-Olympus-Setup-Token` con un token di sessione ottenuto da `POST /api/setup/auth` `{ "sso", "password" }` (l'account dietro `users.auth_ticket = sso` deve avere `rank >= olympus.ui.setup.min.rank`, default 7, e confermare la propria password; hash bcrypt `$2y$`/`$2a$`/`$2b$` verificati con jBCrypt vendorizzato in `com.myares.olympus.vendor.jbcrypt`, licenza ISC; 5 errori per IP → blocco di 2 minuti; sessione valida 30 minuti), **oppure** il token stampato nel log all'avvio. `GET /api/setup/state?sso=` restituisce in `auth` chi è l'account e se il rank basta, così la pagina chiede la password alla persona giusta.
-- Test JUnit: `StaticFiles` (traversal, MIME, index), `DiscoveredDefaults`, `ConfigTemplates`, `SetupStore`, `SetupAuthorization`.
-
-### Cache
-
-- Classifica distintivi: snapshot ricostruito ogni `olympus.badge_leaderboard.cache_seconds` (default 300) da `users_badges`, utenti caricati a blocchi di 500.
-- Hot looks, stanze ufficiali e valori rari seguono lo stesso schema.
-
-### Schema del database
-
-- `SchemaSupport` crea al boot tabelle e colonne `olympus_*` mancanti: menzioni, Battle Pass, stile furni, tile camminabile, blocchi utente, hot looks, look a strati, permessi hand item e housekeeping.
-- Le colonne `look` vengono allargate se ancora al `varchar(256)` stock (i look a strati ripetono i set type nella figure string).
-- Idempotente: su un database Polaris già popolato le tabelle esistenti vengono solo completate.
-
-### Test
-
-JUnit sulle componenti pure: whitelist Origin, mascheramento chat, stato coda stanza, batch marketplace, badge info, decorazione infostand, permessi, file foto, comandi disponibili, hot looks, stanze ufficiali, livello profilo.
-
-### Funzionalità
-
-| Area | Header | Descrizione |
-|---|---|---|
-| **Amici** | 4910 | `FriendRooms`: per ogni stanza con amici online invia id, nome, proprietario, utenti/max e presenti. Alimenta la tab «In stanza» del cassetto amici. Non usa `RoomManager.getRoomsWithFriendsIn`, che filtra per diritti. |
-| **Console** | — | Spunte di lettura (`MarkConsoleRead`) e «sta scrivendo» (`ConsoleTyping`) nella chat privata. |
-| **Menzioni** | 4803… | Portate da Polaris: `@nome` in chat genera una notifica; elenco con letto/eliminato, preferenze per utente, permesso dedicato per le menzioni di massa. Tabelle e chiavi `mentions.*` create se mancanti. |
-| **Profilo** | 3265 · 2388 · 9415 | Stato online, livello e profilo nascosto (stessa coda di Polaris); impostazioni del menu «Io»; privacy con quarto flag. |
-| **Blocco utenti** | 485 / 697 / 1886 | Tabella `olympus_user_blocks`: lista, blocca, sblocca, esito. |
-| **Preferenze** | 2506 · 818 · 1226 | Preferenze chat, indicatore online e wired whisper su `users_settings`. |
-| **Filtro parole** | 3883 / 3333 · 145 / 68 / 1996 | Filtro personale: lettura, aggiunta, rimozione; `ChatMasking` maschera le parole nei messaggi in arrivo. |
-| **Sessione** | 4000 | `DisconnectReasons`: motivo della disconnessione (ban, kick, doppia sessione, …) inviato prima della chiusura. |
-| **Chat** | 4090 · 4091 | `ChatAttachments`: GIF (URL con whitelist `static*.klipy.com`) e messaggi vocali (salvati su file, limiti di durata e dimensione) come messaggi di stanza con bolla dedicata. |
-| **Marketplace** | `MarketplaceBatch` | Ritira tutte le offerte, ritira le scadute, vendita multipla in un pacchetto. |
-| **Stanza** | 7020 / 7021 · 2312 / 3093 / 2208 · 1229 / 438 · 347 | `RoomPaintReset` (rimuovi sfondo / pittura), `RoomQueue` (coda con stato e cambio coda), stanze ufficiali, `WiredEnvironment`. |
-| **Builders Tool** | 4830-4833 | `FurniStyleManager`: opacità, scala, offset e tinta per item in `olympus_furni_style`, caricati per stanza e ritrasmessi all'ingresso; ambito «tutta la stanza» con maschera. `WalkTileManager`: altezza di cammino tramite item nascosto `olympus_walk_tile` (interazione nativa `tile_walkmagic`), rimosso alla raccolta del furno. `BuildersToolMove`: posizione e rotazione. Richiede diritti sulla stanza o `acc_anyroomowner`. |
-| **Wired Tools** | `Wired*` | Impostazioni wired della stanza, monitor runtime, variabili utente, inspect e move. Riservati al rank `olympus.wired.rank_name` (default `Founder`). |
-| **Catalogo / HC** | 352 · 9360 | Conferma estensione HC; hot looks (`olympus_hot_looks`). |
-| **Distintivi** | 2895 / 3228 · 9370 | `BadgeInfo`: proprietari e rarità. Classifica: otto classifiche da `users_badges`, rarità `common / rare / epic / legendary / mythical / unique` per numero di possessori (soglie `olympus.badge_leaderboard.rarity.*_max_owners`), fino a `entries_per_board` voci, rank del richiedente anche fuori classifica. Sostituisce l'API HTTP in precedenza nel CMS. |
-| **Hotel view** | 9409-9414 | Landing modificabile dal client: scena, cinque slot, Hall of Fame, voti con reset, salvataggio (rank Founder). Obiettivo di comunità: metrica (rispetti, login, …), target, scadenza, premio; progresso calcolato dal server e aggiornato periodicamente. Seed automatico su tabelle vuote. Ciclo giorno/notte dello sfondo (`background_schedule`, finestre orarie nel fuso `olympus.hotelview.timezone`, default `Europe/Rome`): l'ora viene da NTP (`olympus.hotelview.ntp.server`, default `pool.ntp.org`, risincronizzazione oraria) e viaggia nel pacchetto landing, mai dall'orologio del client; senza risposta NTP fa fede l'orologio dell'host, con warning nel log. |
-| **Identità** | 7011 · 7015-7019 | Nick icon: catalogo, acquisto, attivazione, ordine di visualizzazione, prefissi; ritrasmesse in `RoomUnitCustomization`. |
-| **Infostand** | 1031 | Decorazione (sfondo, pedana, overlay, card, bordo) salvata per utente e ritrasmessa con la nick icon. |
-| **Battle Pass** | `BattlePassManager` | Stagioni, tier, progresso per utente, riscatto premi (badge, furni, valuta); migrazione propria. |
-| **Ruota della fortuna** | 9301-9305 · 9401-9404 | `WheelManager`: premi pesati da `wheel_prizes` (crediti, punti, furni, badge, giri extra, nulla), un giro gratuito al giorno (`wheel.free_spins_per_day`), giri extra a pagamento (`wheel.spin_cost`, `wheel.spin_cost_type`, `-1` = crediti), ultimi 50 vincitori, editor premi in client dietro `acc_wheeladmin`; migrazione propria. |
-| **Camera** | 1982… | Foto e miniature stanza su file (`RoomPictureFile`, `RoomThumbnailFile`), servite dall'asset server. |
-| **Discord** | 10300… | OAuth2: scambio del `code` con Discord, salvataggio dell'id, stato, scollegamento. |
-| **Comandi** | `AvailableCommandsComposer` | Elenco dei comandi disponibili all'utente. |
-| **Valori rari** | `RareValuesCatalog` | Catalogo dei valori rari. |
-| **Permessi** | `UserPermissionsExtension` | Permessi hand item e housekeeping per rank, con migrazioni dedicate. Arcturus 3.5.5 non invia la mappa permessi al client. |
-
-### Integrazione
-
-- I plugin vengono abilitati prima della creazione del `GameServer`: la registrazione dei pacchetti avviene su `EmulatorLoadedEvent`. `install()` unico, usato anche dall'hot reload in `onEnable`.
-- Handler stock sostituiti e handler nuovi aggiunti nella mappa `incoming` di `PacketManager`.
-- Header dei pacchetti custom identici a quelli del renderer (`OlympusMessages`).
-- Configurazione in `emulator_settings`, prefisso `olympus.*` (`olympus.badge_leaderboard.cache_seconds`, `olympus.badge_leaderboard.entries_per_board`, `olympus.badge_leaderboard.rarity.*_max_owners`, `olympus.wired.rank_name`, chiavi Discord, …), più `ws.nitro.host / port / ip.header` e `websockets.whitelist`, `olympus.ui.enabled / host / port / dir / assets.dir / public.url`. Ricaricata su `EmulatorConfigUpdatedEvent`.
-- Build: `stack\plugin-build.ps1` compila con Maven contro `arcturus/target/Habbo-3.5.5-jar-with-dependencies.jar` (target Java 8), esegue i test e copia il jar in `arcturus/plugins/`. Su un Arcturus stock: copiare `Olympus-UI-by-MyAres-*.jar` in `plugins/`.
-- Non sostituire il jar con l'emulatore in esecuzione: la JVM carica le classi in modo lazy e un jar sostituito a caldo causa `ZipException` / `NoClassDefFoundError` nei primi handler non ancora caricati. Lo script di build parcheggia il jar in `stack/builds/` se rileva l'emulatore attivo.
-- `plugin.json`: `name` «Olympus UI» senza `author` (`:plugins` stampa `name + " By " + author`). `DisconnectReasons` centralizzato. Rebrand Octane → Olympus-UI in commenti e banner.
+Lato server di [Olympus-UI](https://github.com/myaresdev/Olympus-UI) e [Olympus-renderer](https://github.com/myaresdev/Olympus-renderer). Tutto quello che il client aggiunge a Nitro — menzioni, Battle Pass, hotel view, Builders Tool, classifiche, telefono, Discord… — ha qui la sua parte server, in un unico jar da copiare in `plugins/`. Il sorgente dell'emulatore non viene modificato: funziona su un Arcturus 3.5.5 stock.
 
 ---
 
@@ -185,6 +94,97 @@ JUnit on pure components: Origin whitelist, chat masking, room queue state, mark
 - Build: `stack\plugin-build.ps1` compiles with Maven against `arcturus/target/Habbo-3.5.5-jar-with-dependencies.jar` (Java 8 target), runs the tests and copies the jar to `arcturus/plugins/`. On a stock Arcturus: copy `Olympus-UI-by-MyAres-*.jar` into `plugins/`.
 - Do not replace the jar while the emulator is running: the JVM loads classes lazily and a hot-swapped jar causes `ZipException` / `NoClassDefFoundError` in the first handlers not yet loaded. The build script parks the jar in `stack/builds/` when it detects a running emulator.
 - `plugin.json`: `name` "Olympus UI" without `author` (`:plugins` prints `name + " By " + author`). Centralised `DisconnectReasons`. Octane → Olympus-UI rebrand in comments and banner.
+
+---
+
+## 🇮🇹
+
+### Override di handler stock
+
+Arcturus non espone hook sui pacchetti in uscita. Gli handler stock da correggere vengono sostituiti tramite `PacketOverrides.replaceHandler` (riflessione sul campo privato `PacketManager.incoming`), senza modificare il sorgente dell'emulatore.
+
+- `RequestInitFriends` (2781), `SearchUser` (1210): il look veniva inviato solo per gli utenti online (retaggio del client Flash); gli amici offline comparivano senza avatar. Il look è sempre incluso.
+- `UserWearBadge` (644): cinque distintivi fissi → legge `hotel.badges.max.slots` e si ferma a fine pacchetto.
+- `SaveWardrobe` (800): guardaroba limitato agli slot 0-8 → qualsiasi slot valido; look vuoto = cancellazione dello slot; l'UPDATE aggiorna anche il genere.
+- `RenderRoomThumbnail` / `RenderRoomPicture`: Arcturus 3.5.5 inoltra le foto a un camera server esterno non più esistente («camera disabilitata»). Le foto vengono salvate su file nella cartella configurata.
+- `DeleteInventoryItems` (10018): il pacchetto del cestino dell'inventario non aveva handler. Portato da Polaris.
+- `RequestRoomSettings` / `RequestRoomBannedUsers`: accessibili anche con `acc_anyroomowner`.
+- `HabboClubExtendConfirm` (352): conferma di estensione HC, assente lato server.
+
+### WebSocket
+
+Sostituisce `NitroWebsockets-3.2.jar`.
+
+- Stessi event loop del GameServer, nessun thread aggiuntivo.
+- Handler `@Sharable` dove privi di stato; whitelist Origin parsata una sola volta.
+- Nessun `LoggingHandler` né `GamePolicyDecoder` per connessione; bootstrap dell'emulatore non modificato.
+- TLS automatico se esistono `ssl/cert.pem` e `ssl/privkey.pem`.
+- Pipeline dettagliata nella sezione in fondo al file.
+
+### Starter kit (API di setup e configurazione del client)
+
+Package `com.myares.olympus.ui`. Ogni cosa resta a casa propria: il client (Olympus UI) e gli asset Nitro stanno sul web server del CMS, l'emulatore espone solo l'API di setup e i due file di configurazione del client. La UI li legge da qui (`client-mode.json` → `plainConfigBaseUrl: http://<emulatore>:8088/configuration/`), e finché il setup non è fatto mostra il wizard all'URL del CMS.
+
+- `UiHttpServer`: Netty su `olympus.ui.host:olympus.ui.port` (default `0.0.0.0:8088`; **non** 3000, che è il listener TCP stock `game.port`), stessi event loop del websocket, bootstrap proprio, letture da disco su un pool dedicato di 4 thread. Parte se `olympus.ui.enabled` (default `1`). TLS con gli stessi `ssl/cert.pem` + `ssl/privkey.pem` del websocket.
+- Rotte: `/configuration/renderer-config.json` e `/configuration/ui-config.json` → `SetupStore`, con CORS per qualunque origine (la pagina sta sul CMS); `/api/setup/*`; `/` → avviso testuale. Opzionali, solo se le chiavi sono impostate: `olympus.ui.dir` → serve anche la build della UI (fallback SPA), `olympus.ui.assets.dir` → `/nitro-assets/*` (attesi `bundled/` e `gamedata/`); `/usercontent/camera/*`, `/usercontent/camera/thumbnail/*`, `/usercontent/voice/*` → le cartelle `imager.location.output.*` dove il plugin salva foto e vocali.
+- `SetupStore`: i due file (più `setup.json`) vivono in `olympus.ui.configuration.dir` (default `plugins/olympus-ui/`). Finché non esistono, la UI riceve il template nel jar (`src/main/resources/templates/`) con i valori scoperti da `DiscoveredDefaults` (`RequestOrigin`: header `Host`, oppure `X-Forwarded-Proto`/`X-Forwarded-Host`/`X-Forwarded-Port` quando c'è un reverse proxy o Cloudflare davanti → `socket.url`, `api.url`, `setup.api.url`; con `https` pubblico il WebSocket proposto è `wss`; l'header `Origin` della pagina dà il sito → `url.prefix`, `asset.url`, `gamedata.url`, … puntano al CMS, a meno che `olympus.ui.assets.dir` sia impostato) e `setup.completed: false`: il client mostra la pagina di setup invece dell'hotel. `olympus.ui.public.url` sostituisce schema, host e porta quando il proxy non manda gli header.
+- API: `GET /api/setup/state` (stato, valori scoperti, versione emulatore, assets presenti, cartella scrivibile); `POST /api/setup` con `{ "renderer": {…}, "ui": {…} }` (override per chiave sul template, scrittura atomica, aggiunge l'host della pagina alla `websockets.whitelist` e la persiste); `POST /api/setup/reset`; `GET /api/setup/probe?url=` (HEAD lato server, evita i falsi negativi CORS). Le scritture passano da `SetupAuthorization` (anche da loopback): header `X-Olympus-Setup-Token` con un token di sessione ottenuto da `POST /api/setup/auth` `{ "sso", "password" }` (l'account dietro `users.auth_ticket = sso` deve avere `rank >= olympus.ui.setup.min.rank`, default 7, e confermare la propria password; hash bcrypt `$2y$`/`$2a$`/`$2b$` verificati con jBCrypt vendorizzato in `com.myares.olympus.vendor.jbcrypt`, licenza ISC; 5 errori per IP → blocco di 2 minuti; sessione valida 30 minuti), **oppure** il token stampato nel log all'avvio. `GET /api/setup/state?sso=` restituisce in `auth` chi è l'account e se il rank basta, così la pagina chiede la password alla persona giusta.
+- Test JUnit: `StaticFiles` (traversal, MIME, index), `DiscoveredDefaults`, `ConfigTemplates`, `SetupStore`, `SetupAuthorization`.
+
+### Cache
+
+- Classifica distintivi: snapshot ricostruito ogni `olympus.badge_leaderboard.cache_seconds` (default 300) da `users_badges`, utenti caricati a blocchi di 500.
+- Hot looks, stanze ufficiali e valori rari seguono lo stesso schema.
+
+### Schema del database
+
+- `SchemaSupport` crea al boot tabelle e colonne `olympus_*` mancanti: menzioni, Battle Pass, stile furni, tile camminabile, blocchi utente, hot looks, look a strati, permessi hand item e housekeeping.
+- Le colonne `look` vengono allargate se ancora al `varchar(256)` stock (i look a strati ripetono i set type nella figure string).
+- Idempotente: su un database Polaris già popolato le tabelle esistenti vengono solo completate.
+
+### Test
+
+JUnit sulle componenti pure: whitelist Origin, mascheramento chat, stato coda stanza, batch marketplace, badge info, decorazione infostand, permessi, file foto, comandi disponibili, hot looks, stanze ufficiali, livello profilo.
+
+### Funzionalità
+
+| Area | Header | Descrizione |
+|---|---|---|
+| **Amici** | 4910 | `FriendRooms`: per ogni stanza con amici online invia id, nome, proprietario, utenti/max e presenti. Alimenta la tab «In stanza» del cassetto amici. Non usa `RoomManager.getRoomsWithFriendsIn`, che filtra per diritti. |
+| **Console** | — | Spunte di lettura (`MarkConsoleRead`) e «sta scrivendo» (`ConsoleTyping`) nella chat privata. |
+| **Menzioni** | 4803… | Portate da Polaris: `@nome` in chat genera una notifica; elenco con letto/eliminato, preferenze per utente, permesso dedicato per le menzioni di massa. Tabelle e chiavi `mentions.*` create se mancanti. |
+| **Profilo** | 3265 · 2388 · 9415 | Stato online, livello e profilo nascosto (stessa coda di Polaris); impostazioni del menu «Io»; privacy con quarto flag. |
+| **Blocco utenti** | 485 / 697 / 1886 | Tabella `olympus_user_blocks`: lista, blocca, sblocca, esito. |
+| **Preferenze** | 2506 · 818 · 1226 | Preferenze chat, indicatore online e wired whisper su `users_settings`. |
+| **Filtro parole** | 3883 / 3333 · 145 / 68 / 1996 | Filtro personale: lettura, aggiunta, rimozione; `ChatMasking` maschera le parole nei messaggi in arrivo. |
+| **Sessione** | 4000 | `DisconnectReasons`: motivo della disconnessione (ban, kick, doppia sessione, …) inviato prima della chiusura. |
+| **Chat** | 4090 · 4091 | `ChatAttachments`: GIF (URL con whitelist `static*.klipy.com`) e messaggi vocali (salvati su file, limiti di durata e dimensione) come messaggi di stanza con bolla dedicata. |
+| **Marketplace** | `MarketplaceBatch` | Ritira tutte le offerte, ritira le scadute, vendita multipla in un pacchetto. |
+| **Stanza** | 7020 / 7021 · 2312 / 3093 / 2208 · 1229 / 438 · 347 | `RoomPaintReset` (rimuovi sfondo / pittura), `RoomQueue` (coda con stato e cambio coda), stanze ufficiali, `WiredEnvironment`. |
+| **Builders Tool** | 4830-4833 | `FurniStyleManager`: opacità, scala, offset e tinta per item in `olympus_furni_style`, caricati per stanza e ritrasmessi all'ingresso; ambito «tutta la stanza» con maschera. `WalkTileManager`: altezza di cammino tramite item nascosto `olympus_walk_tile` (interazione nativa `tile_walkmagic`), rimosso alla raccolta del furno. `BuildersToolMove`: posizione e rotazione. Richiede diritti sulla stanza o `acc_anyroomowner`. |
+| **Wired Tools** | `Wired*` | Impostazioni wired della stanza, monitor runtime, variabili utente, inspect e move. Riservati al rank `olympus.wired.rank_name` (default `Founder`). |
+| **Catalogo / HC** | 352 · 9360 | Conferma estensione HC; hot looks (`olympus_hot_looks`). |
+| **Distintivi** | 2895 / 3228 · 9370 | `BadgeInfo`: proprietari e rarità. Classifica: otto classifiche da `users_badges`, rarità `common / rare / epic / legendary / mythical / unique` per numero di possessori (soglie `olympus.badge_leaderboard.rarity.*_max_owners`), fino a `entries_per_board` voci, rank del richiedente anche fuori classifica. Sostituisce l'API HTTP in precedenza nel CMS. |
+| **Hotel view** | 9409-9414 | Landing modificabile dal client: scena, cinque slot, Hall of Fame, voti con reset, salvataggio (rank Founder). Obiettivo di comunità: metrica (rispetti, login, …), target, scadenza, premio; progresso calcolato dal server e aggiornato periodicamente. Seed automatico su tabelle vuote. Ciclo giorno/notte dello sfondo (`background_schedule`, finestre orarie nel fuso `olympus.hotelview.timezone`, default `Europe/Rome`): l'ora viene da NTP (`olympus.hotelview.ntp.server`, default `pool.ntp.org`, risincronizzazione oraria) e viaggia nel pacchetto landing, mai dall'orologio del client; senza risposta NTP fa fede l'orologio dell'host, con warning nel log. |
+| **Identità** | 7011 · 7015-7019 | Nick icon: catalogo, acquisto, attivazione, ordine di visualizzazione, prefissi; ritrasmesse in `RoomUnitCustomization`. |
+| **Infostand** | 1031 | Decorazione (sfondo, pedana, overlay, card, bordo) salvata per utente e ritrasmessa con la nick icon. |
+| **Battle Pass** | `BattlePassManager` | Stagioni, tier, progresso per utente, riscatto premi (badge, furni, valuta); migrazione propria. |
+| **Ruota della fortuna** | 9301-9305 · 9401-9404 | `WheelManager`: premi pesati da `wheel_prizes` (crediti, punti, furni, badge, giri extra, nulla), un giro gratuito al giorno (`wheel.free_spins_per_day`), giri extra a pagamento (`wheel.spin_cost`, `wheel.spin_cost_type`, `-1` = crediti), ultimi 50 vincitori, editor premi in client dietro `acc_wheeladmin`; migrazione propria. |
+| **Camera** | 1982… | Foto e miniature stanza su file (`RoomPictureFile`, `RoomThumbnailFile`), servite dall'asset server. |
+| **Discord** | 10300… | OAuth2: scambio del `code` con Discord, salvataggio dell'id, stato, scollegamento. |
+| **Comandi** | `AvailableCommandsComposer` | Elenco dei comandi disponibili all'utente. |
+| **Valori rari** | `RareValuesCatalog` | Catalogo dei valori rari. |
+| **Permessi** | `UserPermissionsExtension` | Permessi hand item e housekeeping per rank, con migrazioni dedicate. Arcturus 3.5.5 non invia la mappa permessi al client. |
+
+### Integrazione
+
+- I plugin vengono abilitati prima della creazione del `GameServer`: la registrazione dei pacchetti avviene su `EmulatorLoadedEvent`. `install()` unico, usato anche dall'hot reload in `onEnable`.
+- Handler stock sostituiti e handler nuovi aggiunti nella mappa `incoming` di `PacketManager`.
+- Header dei pacchetti custom identici a quelli del renderer (`OlympusMessages`).
+- Configurazione in `emulator_settings`, prefisso `olympus.*` (`olympus.badge_leaderboard.cache_seconds`, `olympus.badge_leaderboard.entries_per_board`, `olympus.badge_leaderboard.rarity.*_max_owners`, `olympus.wired.rank_name`, chiavi Discord, …), più `ws.nitro.host / port / ip.header` e `websockets.whitelist`, `olympus.ui.enabled / host / port / dir / assets.dir / public.url`. Ricaricata su `EmulatorConfigUpdatedEvent`.
+- Build: `stack\plugin-build.ps1` compila con Maven contro `arcturus/target/Habbo-3.5.5-jar-with-dependencies.jar` (target Java 8), esegue i test e copia il jar in `arcturus/plugins/`. Su un Arcturus stock: copiare `Olympus-UI-by-MyAres-*.jar` in `plugins/`.
+- Non sostituire il jar con l'emulatore in esecuzione: la JVM carica le classi in modo lazy e un jar sostituito a caldo causa `ZipException` / `NoClassDefFoundError` nei primi handler non ancora caricati. Lo script di build parcheggia il jar in `stack/builds/` se rileva l'emulatore attivo.
+- `plugin.json`: `name` «Olympus UI» senza `author` (`:plugins` stampa `name + " By " + author`). `DisconnectReasons` centralizzato. Rebrand Octane → Olympus-UI in commenti e banner.
 
 ---
 
