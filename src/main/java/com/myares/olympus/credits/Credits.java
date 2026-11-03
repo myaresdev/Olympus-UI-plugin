@@ -27,7 +27,7 @@ public final class Credits {
     public static final int RESPONSE = 9460;
 
     /** sha256 of the canonical JSON of OLYMPUS_CREDITS (olympus-ui/src/credits.ts); regenerate with `node -e "import('./scripts/credits-digest.mjs').then(m => console.log(m.creditsDigest()))"` in olympus-ui. */
-    public static final String EXPECTED_DIGEST = "d06c81f341a75845eb5201fb8a045c8ce05b75a9671548306734d42b65ed96bc";
+    public static final String EXPECTED_DIGEST = "b5c69e2837a62ab5e80cab2ba4d573a6d9b75888f7d5d053d6cd84989a9e7efe";
 
     public static final long TIMEOUT_MS = 15_000L;
 
