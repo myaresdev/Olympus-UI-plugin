@@ -4,6 +4,7 @@ import com.eu.habbo.Emulator;
 import com.myares.olympus.battlepass.BattlePassMigration;
 import com.myares.olympus.custombadges.CustomBadges;
 import com.myares.olympus.discord.DiscordLinks;
+import com.myares.olympus.gram.Gram;
 import com.myares.olympus.hotelview.HotelViewLanding;
 import com.myares.olympus.hotlooks.HotLooks;
 import com.myares.olympus.infostand.InfostandDecoration;
@@ -115,6 +116,7 @@ public final class DatabaseCheck {
         list.add(new Feature("mention permissions", MentionPermissionMigration::run)
                 .columns(PERMISSIONS_TABLE, MentionManager.PERMISSION_EVERYONE, MentionManager.PERMISSION_FRIENDS));
         list.add(new Feature("battle pass", BattlePassMigration::run).tables(BattlePassMigration.TABLES));
+        list.add(new Feature("gram", Gram::migrate).tables(Gram.TABLES));
         list.add(new Feature("furni style", FurniStyleMigration::run).tables(FurniStyleMigration.TABLE));
         list.add(new Feature("walk tile base item", WalkTileMigration::run));
         list.add(new Feature("wired access", WiredAccess::migrate).tables(WiredAccess.TABLE));
