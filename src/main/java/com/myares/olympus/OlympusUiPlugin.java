@@ -25,6 +25,7 @@ import com.eu.habbo.plugin.events.rooms.RoomUnloadedEvent;
 import com.eu.habbo.plugin.events.support.SupportUserBannedEvent;
 import com.eu.habbo.plugin.events.users.UserCommandEvent;
 import com.eu.habbo.plugin.events.users.UserExecuteCommandEvent;
+import com.eu.habbo.plugin.events.users.UserPublishPictureEvent;
 import com.eu.habbo.plugin.events.users.HabboAddedToRoomEvent;
 import com.eu.habbo.plugin.events.users.UserDisconnectEvent;
 import com.eu.habbo.plugin.events.users.UserExitRoomEvent;
@@ -46,10 +47,13 @@ import com.myares.olympus.battlepass.ClaimBattlePassTierEvent;
 import com.myares.olympus.battlepass.RequestBattlePassEvent;
 import com.myares.olympus.gram.GetGramCommentsEvent;
 import com.myares.olympus.gram.GetGramFeedEvent;
+import com.myares.olympus.gram.GetGramPhotosEvent;
 import com.myares.olympus.gram.Gram;
 import com.myares.olympus.gram.GramCommentEvent;
 import com.myares.olympus.gram.GramDeleteCommentEvent;
 import com.myares.olympus.gram.GramLikeEvent;
+import com.myares.olympus.gram.GramPublishPhotoEvent;
+import com.myares.olympus.gram.GramPublishTextEvent;
 import com.myares.olympus.camera.SaveRoomPictureEvent;
 import com.myares.olympus.camera.SaveRoomThumbnailEvent;
 import com.myares.olympus.catalog.ClubExtendConfirmEvent;
@@ -390,6 +394,14 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         }
     }
 
+    /* the camera checkout's "publish" lands in camera_web; the same photo becomes a gram post */
+    @EventHandler
+    public void onUserPublishPicture(UserPublishPictureEvent event) {
+        if (event.isCancelled()) return;
+
+        Gram.publishCameraPhoto(event.habbo, event.URL, event.roomId);
+    }
+
     private void install() {
         DatabaseCheck.run();
         BattlePassManager.get().trackOnlineUsers();
@@ -424,6 +436,9 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, Gram.GET_COMMENTS, GetGramCommentsEvent.class);
             PacketOverrides.replaceHandler(packets, Gram.COMMENT, GramCommentEvent.class);
             PacketOverrides.replaceHandler(packets, Gram.DELETE_COMMENT, GramDeleteCommentEvent.class);
+            PacketOverrides.replaceHandler(packets, Gram.GET_PHOTOS, GetGramPhotosEvent.class);
+            PacketOverrides.replaceHandler(packets, Gram.PUBLISH_PHOTO, GramPublishPhotoEvent.class);
+            PacketOverrides.replaceHandler(packets, Gram.PUBLISH_TEXT, GramPublishTextEvent.class);
             PacketOverrides.replaceHandler(packets, SEND_CHAT_GIF, SendChatGifEvent.class);
             PacketOverrides.replaceHandler(packets, SAVE_VOICE_MESSAGE, SaveVoiceMessageEvent.class);
             PacketOverrides.replaceHandler(packets, BuildersToolMoveEvent.HEADER, BuildersToolMoveEvent.class);

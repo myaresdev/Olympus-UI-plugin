@@ -1,7 +1,12 @@
 package com.myares.olympus.gram;
 
 import com.eu.habbo.Emulator;
+import com.eu.habbo.habbohotel.items.interactions.InteractionExternalImage;
 import com.eu.habbo.habbohotel.users.Habbo;
+import com.eu.habbo.habbohotel.users.HabboItem;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.myares.olympus.db.SchemaSupport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,12 +18,13 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 /**
- * The "%hotel%gram" phone app: the photos players publish from the camera (Arcturus' own
- * {@code camera_web}) shown as a feed with likes and comments. Headers 4850-4857, mirrored in
- * olympus-renderer {@code IncomingHeader}/{@code OutgoingHeader}.
+ * The "%hotel%gram" phone app: a feed of posts with likes and comments. A post is either a camera
+ * photo (published from the camera checkout, picked from the photos the player owns as furni) or
+ * a short text. Headers 4850-4861, mirrored in olympus-renderer {@code IncomingHeader}/{@code OutgoingHeader}.
  */
 public final class Gram {
     private static final Logger LOGGER = LoggerFactory.getLogger(Gram.class);
@@ -31,24 +37,28 @@ public final class Gram {
     public static final int COMMENTS = 4855;
     public static final int COMMENT = 4856;
     public static final int DELETE_COMMENT = 4857;
+    public static final int GET_PHOTOS = 4858;
+    public static final int PHOTOS = 4859;
+    public static final int PUBLISH_PHOTO = 4860;
+    public static final int PUBLISH_TEXT = 4861;
 
+    public static final String POSTS_TABLE = "olympus_gram_posts";
     public static final String LIKES_TABLE = "olympus_gram_likes";
     public static final String COMMENTS_TABLE = "olympus_gram_comments";
-    public static final String[] TABLES = {LIKES_TABLE, COMMENTS_TABLE};
+    public static final String[] TABLES = {POSTS_TABLE, LIKES_TABLE, COMMENTS_TABLE};
 
     public static final int PAGE_SIZE = 20;
     public static final int MAX_COMMENT_LENGTH = 160;
+    public static final int MAX_TEXT_LENGTH = 280;
+    public static final int MAX_URL_LENGTH = 255;
     /** Staff permission that allows removing anyone's comment. */
     public static final String MODERATE_PERMISSION = "acc_supporttool";
 
-    private static final String POST_COLUMNS = "p.id, p.user_id, u.username, u.look, p.room_id, COALESCE(r.name, ''), p.timestamp, p.url, "
-            + "(SELECT COUNT(*) FROM `" + LIKES_TABLE + "` l WHERE l.photo_id = p.id), "
-            + "(SELECT COUNT(*) FROM `" + COMMENTS_TABLE + "` c WHERE c.photo_id = p.id), "
-            + "EXISTS(SELECT 1 FROM `" + LIKES_TABLE + "` v WHERE v.photo_id = p.id AND v.user_id = ?) ";
-    private static final String POST_FROM = "FROM camera_web p INNER JOIN users u ON u.id = p.user_id LEFT JOIN rooms r ON r.id = p.room_id ";
-
-    /** camera_web.visible is a CMS moderation column, not part of the Arcturus schema: filter on it only when present. */
-    private static volatile boolean hasVisibleColumn = false;
+    private static final String POST_COLUMNS = "p.id, p.user_id, u.username, u.look, p.room_id, COALESCE(r.name, ''), p.created, p.url, p.message, "
+            + "(SELECT COUNT(*) FROM `" + LIKES_TABLE + "` l WHERE l.post_id = p.id), "
+            + "(SELECT COUNT(*) FROM `" + COMMENTS_TABLE + "` c WHERE c.post_id = p.id), "
+            + "EXISTS(SELECT 1 FROM `" + LIKES_TABLE + "` v WHERE v.post_id = p.id AND v.user_id = ?) ";
+    private static final String POST_FROM = "FROM `" + POSTS_TABLE + "` p INNER JOIN users u ON u.id = p.user_id LEFT JOIN rooms r ON r.id = p.room_id ";
 
     private Gram() {
     }
@@ -56,41 +66,53 @@ public final class Gram {
     public static void migrate() {
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
             try (Statement statement = connection.createStatement()) {
+                statement.executeUpdate("CREATE TABLE IF NOT EXISTS `" + POSTS_TABLE + "` ("
+                        + "`id` INT NOT NULL AUTO_INCREMENT, "
+                        + "`user_id` INT NOT NULL, "
+                        + "`room_id` INT NOT NULL DEFAULT 0, "
+                        + "`url` VARCHAR(" + MAX_URL_LENGTH + ") NOT NULL DEFAULT '', "
+                        + "`message` VARCHAR(" + MAX_TEXT_LENGTH + ") NOT NULL DEFAULT '', "
+                        + "`created` INT NOT NULL, "
+                        + "PRIMARY KEY (`id`), "
+                        + "INDEX `author` (`user_id`)"
+                        + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
                 statement.executeUpdate("CREATE TABLE IF NOT EXISTS `" + LIKES_TABLE + "` ("
-                        + "`photo_id` INT NOT NULL, "
+                        + "`post_id` INT NOT NULL, "
                         + "`user_id` INT NOT NULL, "
                         + "`created` INT NOT NULL, "
-                        + "PRIMARY KEY (`photo_id`, `user_id`)"
+                        + "PRIMARY KEY (`post_id`, `user_id`)"
                         + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
                 statement.executeUpdate("CREATE TABLE IF NOT EXISTS `" + COMMENTS_TABLE + "` ("
                         + "`id` INT NOT NULL AUTO_INCREMENT, "
-                        + "`photo_id` INT NOT NULL, "
+                        + "`post_id` INT NOT NULL, "
                         + "`user_id` INT NOT NULL, "
                         + "`message` VARCHAR(" + MAX_COMMENT_LENGTH + ") NOT NULL, "
                         + "`created` INT NOT NULL, "
                         + "PRIMARY KEY (`id`), "
-                        + "INDEX `photo` (`photo_id`)"
+                        + "INDEX `post` (`post_id`)"
                         + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-            }
 
-            hasVisibleColumn = SchemaSupport.columnExists(connection, "camera_web", "visible");
+                /* the first cut keyed likes and comments on camera_web.photo_id */
+                if (SchemaSupport.columnExists(connection, LIKES_TABLE, "photo_id")) {
+                    statement.executeUpdate("ALTER TABLE `" + LIKES_TABLE + "` CHANGE `photo_id` `post_id` INT NOT NULL");
+                }
+                if (SchemaSupport.columnExists(connection, COMMENTS_TABLE, "photo_id")) {
+                    statement.executeUpdate("ALTER TABLE `" + COMMENTS_TABLE + "` CHANGE `photo_id` `post_id` INT NOT NULL");
+                }
+            }
         } catch (SQLException e) {
             LOGGER.error("Olympus UI -> could not create the gram tables", e);
         }
     }
 
-    private static String visibleClause() {
-        return hasVisibleColumn ? "AND p.visible = 1 " : "";
-    }
-
-    /** One page of the feed, newest first; {@code userId > 0} restricts it to that user's photos. */
+    /** One page of the feed, newest first; {@code userId > 0} restricts it to that user's posts. */
     public static GramFeedPage feed(int viewerId, int page, int userId) {
         int safePage = Math.max(0, page);
         List<GramPost> posts = new ArrayList<>();
         boolean hasMore = false;
 
-        String sql = "SELECT " + POST_COLUMNS + POST_FROM + "WHERE 1 = 1 " + visibleClause()
-                + (userId > 0 ? "AND p.user_id = ? " : "")
+        String sql = "SELECT " + POST_COLUMNS + POST_FROM
+                + (userId > 0 ? "WHERE p.user_id = ? " : "")
                 + "ORDER BY p.id DESC LIMIT ? OFFSET ?";
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
@@ -119,22 +141,22 @@ public final class Gram {
 
     private static GramPost readPost(ResultSet set) throws SQLException {
         return new GramPost(set.getInt(1), set.getInt(2), set.getString(3), set.getString(4), set.getInt(5), set.getString(6),
-                set.getInt(7), set.getString(8), set.getInt(9), set.getInt(10), set.getBoolean(11));
+                set.getInt(7), set.getString(8), set.getString(9), set.getInt(10), set.getInt(11), set.getBoolean(12));
     }
 
-    /** Counters of one photo for the viewer, or {@code null} when the photo is gone or hidden. */
-    public static GramPostStats stats(int viewerId, int photoId) {
-        String sql = "SELECT " + POST_COLUMNS + POST_FROM + "WHERE p.id = ? " + visibleClause();
+    /** Counters of one post for the viewer, or {@code null} when the post is gone. */
+    public static GramPostStats stats(int viewerId, int postId) {
+        String sql = "SELECT " + POST_COLUMNS + POST_FROM + "WHERE p.id = ?";
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, viewerId);
-            statement.setInt(2, photoId);
+            statement.setInt(2, postId);
 
             try (ResultSet set = statement.executeQuery()) {
                 if (!set.next()) return null;
 
-                return new GramPostStats(set.getInt(1), set.getInt(9), set.getInt(10), set.getBoolean(11));
+                return new GramPostStats(set.getInt(1), set.getInt(10), set.getInt(11), set.getBoolean(12));
             }
         } catch (SQLException e) {
             LOGGER.error("Olympus UI -> gram stats query failed", e);
@@ -142,30 +164,134 @@ public final class Gram {
         }
     }
 
-    public static boolean photoExists(int photoId) {
-        String sql = "SELECT 1 FROM camera_web p WHERE p.id = ? " + visibleClause();
-
+    public static boolean postExists(int postId) {
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, photoId);
+             PreparedStatement statement = connection.prepareStatement("SELECT 1 FROM `" + POSTS_TABLE + "` WHERE `id` = ?")) {
+            statement.setInt(1, postId);
 
             try (ResultSet set = statement.executeQuery()) {
                 return set.next();
             }
         } catch (SQLException e) {
-            LOGGER.error("Olympus UI -> gram photo lookup failed", e);
+            LOGGER.error("Olympus UI -> gram post lookup failed", e);
             return false;
         }
     }
 
-    public static void setLike(int userId, int photoId, boolean liked) {
+    /** The camera photos the player owns as furni (external image items), newest first. */
+    public static List<GramPhoto> photos(Habbo owner) {
+        List<GramPhoto> photos = new ArrayList<>();
+
+        for (HabboItem item : owner.getInventory().getItemsComponent().getItemsAsValueCollection()) {
+            GramPhoto photo = photoOf(item);
+
+            if (photo != null) photos.add(photo);
+        }
+
+        photos.sort(Comparator.comparingInt((GramPhoto photo) -> photo.timestamp).reversed());
+
+        return photos;
+    }
+
+    /** Reads the camera extra data ({@code {"t":..., "u":..., "s":room, "w":url}}) of an external image furni. */
+    static GramPhoto photoOf(HabboItem item) {
+        if (!(item instanceof InteractionExternalImage)) return null;
+
+        String extra = item.getExtradata();
+
+        if (extra == null || extra.isEmpty()) return null;
+
+        try {
+            JsonElement parsed = JsonParser.parseString(extra);
+
+            if (!parsed.isJsonObject()) return null;
+
+            JsonObject data = parsed.getAsJsonObject();
+            String url = data.has("w") && data.get("w").isJsonPrimitive() ? data.get("w").getAsString() : "";
+            int timestamp = data.has("t") && data.get("t").isJsonPrimitive() ? data.get("t").getAsInt() : 0;
+            int roomId = data.has("s") && data.get("s").isJsonPrimitive() ? data.get("s").getAsInt() : 0;
+
+            if (url.isEmpty() || url.length() > MAX_URL_LENGTH) return null;
+
+            return new GramPhoto(item.getId(), url, timestamp, roomId);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Posts a photo the player owns; false when the furni is not theirs, not a photo, or already posted. */
+    public static boolean publishPhoto(Habbo author, int itemId) {
+        HabboItem item = author.getInventory().getItemsComponent().getHabboItem(itemId);
+        GramPhoto photo = item == null ? null : photoOf(item);
+
+        if (photo == null) return false;
+
+        return insertPost(author.getHabboInfo().getId(), photo.roomId, photo.url, "", true);
+    }
+
+    /** Mirrors a photo published from the camera checkout ({@code UserPublishPictureEvent}) into the feed. */
+    public static void publishCameraPhoto(Habbo author, String url, int roomId) {
+        if (url == null || url.isEmpty() || url.length() > MAX_URL_LENGTH) return;
+
+        insertPost(author.getHabboInfo().getId(), roomId, url, "", true);
+    }
+
+    /** Posts a short text after the hotel word filter; false when nothing was stored (empty text, muted author). */
+    public static boolean publishText(Habbo author, String message) {
+        if (message == null) return false;
+
+        String text = message.trim();
+
+        if (text.isEmpty()) return false;
+        if (text.length() > MAX_TEXT_LENGTH) text = text.substring(0, MAX_TEXT_LENGTH);
+        if (!author.getHabboStats().allowTalk()) return false;
+
+        text = Emulator.getGameEnvironment().getWordFilter().filter(text, author);
+
+        int roomId = author.getHabboInfo().getCurrentRoom() == null ? 0 : author.getHabboInfo().getCurrentRoom().getId();
+
+        return insertPost(author.getHabboInfo().getId(), roomId, "", text, false);
+    }
+
+    private static boolean insertPost(int userId, int roomId, String url, String message, boolean uniqueUrl) {
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
+            if (uniqueUrl) {
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "SELECT 1 FROM `" + POSTS_TABLE + "` WHERE `user_id` = ? AND `url` = ?")) {
+                    statement.setInt(1, userId);
+                    statement.setString(2, url);
+
+                    try (ResultSet set = statement.executeQuery()) {
+                        if (set.next()) return false;
+                    }
+                }
+            }
+
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "INSERT INTO `" + POSTS_TABLE + "` (`user_id`, `room_id`, `url`, `message`, `created`) VALUES (?, ?, ?, ?, ?)")) {
+                statement.setInt(1, userId);
+                statement.setInt(2, roomId);
+                statement.setString(3, url);
+                statement.setString(4, message);
+                statement.setInt(5, Emulator.getIntUnixTimestamp());
+                statement.executeUpdate();
+            }
+
+            return true;
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> gram post insert failed", e);
+            return false;
+        }
+    }
+
+    public static void setLike(int userId, int postId, boolean liked) {
         String sql = liked
-                ? "INSERT IGNORE INTO `" + LIKES_TABLE + "` (`photo_id`, `user_id`, `created`) VALUES (?, ?, ?)"
-                : "DELETE FROM `" + LIKES_TABLE + "` WHERE `photo_id` = ? AND `user_id` = ?";
+                ? "INSERT IGNORE INTO `" + LIKES_TABLE + "` (`post_id`, `user_id`, `created`) VALUES (?, ?, ?)"
+                : "DELETE FROM `" + LIKES_TABLE + "` WHERE `post_id` = ? AND `user_id` = ?";
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setInt(1, photoId);
+            statement.setInt(1, postId);
             statement.setInt(2, userId);
             if (liked) statement.setInt(3, Emulator.getIntUnixTimestamp());
             statement.executeUpdate();
@@ -174,7 +300,7 @@ public final class Gram {
         }
     }
 
-    public static List<GramComment> comments(Habbo viewer, int photoId) {
+    public static List<GramComment> comments(Habbo viewer, int postId) {
         List<GramComment> comments = new ArrayList<>();
         int viewerId = viewer.getHabboInfo().getId();
         boolean moderator = viewer.hasPermission(MODERATE_PERMISSION);
@@ -183,8 +309,8 @@ public final class Gram {
              PreparedStatement statement = connection.prepareStatement(
                      "SELECT c.id, c.user_id, u.username, u.look, c.message, c.created "
                              + "FROM `" + COMMENTS_TABLE + "` c INNER JOIN users u ON u.id = c.user_id "
-                             + "WHERE c.photo_id = ? ORDER BY c.id ASC")) {
-            statement.setInt(1, photoId);
+                             + "WHERE c.post_id = ? ORDER BY c.id ASC")) {
+            statement.setInt(1, postId);
 
             try (ResultSet set = statement.executeQuery()) {
                 while (set.next()) {
@@ -201,8 +327,8 @@ public final class Gram {
         return comments;
     }
 
-    /** Stores a comment after the hotel word filter; returns false when nothing was stored (empty text, muted author, missing photo). */
-    public static boolean addComment(Habbo author, int photoId, String message) {
+    /** Stores a comment after the hotel word filter; returns false when nothing was stored (empty text, muted author, missing post). */
+    public static boolean addComment(Habbo author, int postId, String message) {
         if (message == null) return false;
 
         String text = message.trim();
@@ -210,14 +336,14 @@ public final class Gram {
         if (text.isEmpty()) return false;
         if (text.length() > MAX_COMMENT_LENGTH) text = text.substring(0, MAX_COMMENT_LENGTH);
         if (!author.getHabboStats().allowTalk()) return false;
-        if (!photoExists(photoId)) return false;
+        if (!postExists(postId)) return false;
 
         text = Emulator.getGameEnvironment().getWordFilter().filter(text, author);
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "INSERT INTO `" + COMMENTS_TABLE + "` (`photo_id`, `user_id`, `message`, `created`) VALUES (?, ?, ?, ?)")) {
-            statement.setInt(1, photoId);
+                     "INSERT INTO `" + COMMENTS_TABLE + "` (`post_id`, `user_id`, `message`, `created`) VALUES (?, ?, ?, ?)")) {
+            statement.setInt(1, postId);
             statement.setInt(2, author.getHabboInfo().getId());
             statement.setString(3, text);
             statement.setInt(4, Emulator.getIntUnixTimestamp());
@@ -229,22 +355,22 @@ public final class Gram {
         }
     }
 
-    /** Removes a comment the actor wrote, or any comment when the actor holds {@link #MODERATE_PERMISSION}; returns the photo id or 0. */
+    /** Removes a comment the actor wrote, or any comment when the actor holds {@link #MODERATE_PERMISSION}; returns the post id or 0. */
     public static int deleteComment(Habbo actor, int commentId) {
         boolean moderator = actor.hasPermission(MODERATE_PERMISSION);
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
-            int photoId;
+            int postId;
 
             try (PreparedStatement statement = connection.prepareStatement(
-                    "SELECT `photo_id`, `user_id` FROM `" + COMMENTS_TABLE + "` WHERE `id` = ?")) {
+                    "SELECT `post_id`, `user_id` FROM `" + COMMENTS_TABLE + "` WHERE `id` = ?")) {
                 statement.setInt(1, commentId);
 
                 try (ResultSet set = statement.executeQuery()) {
                     if (!set.next()) return 0;
                     if (!moderator && set.getInt(2) != actor.getHabboInfo().getId()) return 0;
 
-                    photoId = set.getInt(1);
+                    postId = set.getInt(1);
                 }
             }
 
@@ -253,7 +379,7 @@ public final class Gram {
                 statement.executeUpdate();
             }
 
-            return photoId;
+            return postId;
         } catch (SQLException e) {
             LOGGER.error("Olympus UI -> gram comment delete failed", e);
             return 0;

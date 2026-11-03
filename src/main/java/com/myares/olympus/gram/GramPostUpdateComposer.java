@@ -13,7 +13,7 @@ public class GramPostUpdateComposer extends MessageComposer {
     @Override
     protected ServerMessage composeInternal() {
         this.response.init(Gram.POST_UPDATE);
-        this.response.appendInt(this.stats.photoId);
+        this.response.appendInt(this.stats.postId);
         this.response.appendInt(this.stats.likeCount);
         this.response.appendInt(this.stats.commentCount);
         this.response.appendBoolean(this.stats.likedByViewer);

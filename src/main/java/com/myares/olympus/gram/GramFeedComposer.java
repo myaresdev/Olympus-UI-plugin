@@ -19,7 +19,7 @@ public class GramFeedComposer extends MessageComposer {
         this.response.appendInt(this.page.posts.size());
 
         for (GramPost post : this.page.posts) {
-            this.response.appendInt(post.photoId);
+            this.response.appendInt(post.postId);
             this.response.appendInt(post.userId);
             this.response.appendString(post.username);
             this.response.appendString(post.figure);
@@ -27,6 +27,7 @@ public class GramFeedComposer extends MessageComposer {
             this.response.appendString(post.roomName);
             this.response.appendInt(post.timestamp);
             this.response.appendString(post.url);
+            this.response.appendString(post.message);
             this.response.appendInt(post.likeCount);
             this.response.appendInt(post.commentCount);
             this.response.appendBoolean(post.likedByViewer);

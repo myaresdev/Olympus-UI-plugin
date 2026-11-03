@@ -11,13 +11,13 @@ public class GramDeleteCommentEvent extends MessageHandler {
         if (habbo == null) return;
 
         int commentId = this.packet.readInt();
-        int photoId = Gram.deleteComment(habbo, commentId);
+        int postId = Gram.deleteComment(habbo, commentId);
 
-        if (photoId == 0) return;
+        if (postId == 0) return;
 
-        this.client.sendResponse(new GramCommentsComposer(photoId, Gram.comments(habbo, photoId)));
+        this.client.sendResponse(new GramCommentsComposer(postId, Gram.comments(habbo, postId)));
 
-        GramPostStats stats = Gram.stats(habbo.getHabboInfo().getId(), photoId);
+        GramPostStats stats = Gram.stats(habbo.getHabboInfo().getId(), postId);
 
         if (stats != null) this.client.sendResponse(new GramPostUpdateComposer(stats));
     }

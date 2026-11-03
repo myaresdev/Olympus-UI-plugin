@@ -7,13 +7,13 @@ public class GramLikeEvent extends MessageHandler {
     public void handle() throws Exception {
         if (this.client.getHabbo() == null) return;
 
-        int photoId = this.packet.readInt();
+        int postId = this.packet.readInt();
         boolean liked = this.packet.readBoolean();
         int viewerId = this.client.getHabbo().getHabboInfo().getId();
 
-        if (Gram.photoExists(photoId)) Gram.setLike(viewerId, photoId, liked);
+        if (Gram.postExists(postId)) Gram.setLike(viewerId, postId, liked);
 
-        GramPostStats stats = Gram.stats(viewerId, photoId);
+        GramPostStats stats = Gram.stats(viewerId, postId);
 
         if (stats != null) this.client.sendResponse(new GramPostUpdateComposer(stats));
     }

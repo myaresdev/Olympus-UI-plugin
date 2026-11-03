@@ -1,7 +1,7 @@
 package com.myares.olympus.gram;
 
 public final class GramPost {
-    public final int photoId;
+    public final int postId;
     public final int userId;
     public final String username;
     public final String figure;
@@ -9,12 +9,13 @@ public final class GramPost {
     public final String roomName;
     public final int timestamp;
     public final String url;
+    public final String message;
     public final int likeCount;
     public final int commentCount;
     public final boolean likedByViewer;
 
-    public GramPost(int photoId, int userId, String username, String figure, int roomId, String roomName, int timestamp, String url, int likeCount, int commentCount, boolean likedByViewer) {
-        this.photoId = photoId;
+    public GramPost(int postId, int userId, String username, String figure, int roomId, String roomName, int timestamp, String url, String message, int likeCount, int commentCount, boolean likedByViewer) {
+        this.postId = postId;
         this.userId = userId;
         this.username = username;
         this.figure = figure;
@@ -22,6 +23,7 @@ public final class GramPost {
         this.roomName = roomName;
         this.timestamp = timestamp;
         this.url = url;
+        this.message = message;
         this.likeCount = likeCount;
         this.commentCount = commentCount;
         this.likedByViewer = likedByViewer;

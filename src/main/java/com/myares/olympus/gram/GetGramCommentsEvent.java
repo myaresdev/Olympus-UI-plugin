@@ -7,8 +7,8 @@ public class GetGramCommentsEvent extends MessageHandler {
     public void handle() throws Exception {
         if (this.client.getHabbo() == null) return;
 
-        int photoId = this.packet.readInt();
+        int postId = this.packet.readInt();
 
-        this.client.sendResponse(new GramCommentsComposer(photoId, Gram.comments(this.client.getHabbo(), photoId)));
+        this.client.sendResponse(new GramCommentsComposer(postId, Gram.comments(this.client.getHabbo(), postId)));
     }
 }

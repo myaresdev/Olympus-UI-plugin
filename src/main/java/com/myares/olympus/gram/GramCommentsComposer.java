@@ -6,18 +6,18 @@ import com.eu.habbo.messages.outgoing.MessageComposer;
 import java.util.List;
 
 public class GramCommentsComposer extends MessageComposer {
-    private final int photoId;
+    private final int postId;
     private final List<GramComment> comments;
 
-    public GramCommentsComposer(int photoId, List<GramComment> comments) {
-        this.photoId = photoId;
+    public GramCommentsComposer(int postId, List<GramComment> comments) {
+        this.postId = postId;
         this.comments = comments;
     }
 
     @Override
     protected ServerMessage composeInternal() {
         this.response.init(Gram.COMMENTS);
-        this.response.appendInt(this.photoId);
+        this.response.appendInt(this.postId);
         this.response.appendInt(this.comments.size());
 
         for (GramComment comment : this.comments) {
