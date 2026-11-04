@@ -48,6 +48,8 @@ public final class Gram {
     public static final String[] TABLES = {POSTS_TABLE, LIKES_TABLE, COMMENTS_TABLE};
 
     public static final int PAGE_SIZE = 20;
+    /** The {@code userId} of a feed request that asks for the viewer's own posts plus the messenger friends' ones. */
+    public static final int FRIENDS_FEED = -1;
     public static final int MAX_COMMENT_LENGTH = 160;
     public static final int MAX_TEXT_LENGTH = 280;
     public static final int MAX_URL_LENGTH = 255;
@@ -105,21 +107,31 @@ public final class Gram {
         }
     }
 
-    /** One page of the feed, newest first; {@code userId > 0} restricts it to that user's posts. */
+    /**
+     * One page of the feed, newest first. {@code userId > 0} restricts it to that user's posts,
+     * {@link #FRIENDS_FEED} to the viewer and the people in the viewer's messenger (friendships are
+     * stored in both directions, so one side of the table is enough); {@code 0} is the whole hotel.
+     */
     public static GramFeedPage feed(int viewerId, int page, int userId) {
         int safePage = Math.max(0, page);
+        int scope = userId < 0 ? FRIENDS_FEED : userId;
         List<GramPost> posts = new ArrayList<>();
         boolean hasMore = false;
 
-        String sql = "SELECT " + POST_COLUMNS + POST_FROM
-                + (userId > 0 ? "WHERE p.user_id = ? " : "")
-                + "ORDER BY p.id DESC LIMIT ? OFFSET ?";
+        String filter = scope > 0 ? "WHERE p.user_id = ? "
+                : scope == FRIENDS_FEED ? "WHERE (p.user_id = ? OR p.user_id IN (SELECT f.user_two_id FROM messenger_friendships f WHERE f.user_one_id = ?)) "
+                : "";
+        String sql = "SELECT " + POST_COLUMNS + POST_FROM + filter + "ORDER BY p.id DESC LIMIT ? OFFSET ?";
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             int index = 1;
             statement.setInt(index++, viewerId);
-            if (userId > 0) statement.setInt(index++, userId);
+            if (scope > 0) statement.setInt(index++, scope);
+            if (scope == FRIENDS_FEED) {
+                statement.setInt(index++, viewerId);
+                statement.setInt(index++, viewerId);
+            }
             statement.setInt(index++, PAGE_SIZE + 1);
             statement.setInt(index, safePage * PAGE_SIZE);
 
@@ -136,7 +148,7 @@ public final class Gram {
             LOGGER.error("Olympus UI -> gram feed query failed", e);
         }
 
-        return new GramFeedPage(safePage, Math.max(0, userId), hasMore, posts);
+        return new GramFeedPage(safePage, scope, hasMore, posts);
     }
 
     private static GramPost readPost(ResultSet set) throws SQLException {
