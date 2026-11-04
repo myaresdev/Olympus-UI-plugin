@@ -10,7 +10,8 @@ import java.util.List;
 
 /**
  * Hands the payload of binary frames to the stock game decoders as a plain ByteBuf (retained,
- * not copied). Text and continuation frames are not part of the protocol and are dropped.
+ * not copied). Fragmented messages are already whole here (WebSocketFrameAggregator sits
+ * upstream); text frames are not part of the protocol and are dropped.
  */
 @ChannelHandler.Sharable
 final class BinaryFrameDecoder extends MessageToMessageDecoder<WebSocketFrame> {

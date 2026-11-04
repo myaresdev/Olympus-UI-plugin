@@ -16,6 +16,7 @@ import io.netty.channel.socket.SocketChannel;
 import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpServerCodec;
 import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolConfig;
+import io.netty.handler.codec.http.websocketx.WebSocketFrameAggregator;
 import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolHandler;
 import io.netty.handler.ssl.SslContext;
 
@@ -33,7 +34,7 @@ final class WebSocketChannelInitializer extends ChannelInitializer<SocketChannel
     private static final int STOCK_PING_INTERVAL_SECONDS = 30;
     private static final int STOCK_PONG_TIMEOUT_SECONDS = 60;
 
-    /** One game packet per frame: anything larger is refused by GameByteFrameDecoder anyway. */
+    /** One game packet per message: anything larger is refused by GameByteFrameDecoder anyway. */
     private static final int MAX_FRAME_BYTES = STOCK_LENGTH_PREFIX_BYTES + STOCK_MAX_PACKET_LENGTH;
     /** Only the upgrade request is aggregated; anything bigger is not a handshake. */
     private static final int MAX_HANDSHAKE_BYTES = 16 * 1024;
@@ -65,6 +66,8 @@ final class WebSocketChannelInitializer extends ChannelInitializer<SocketChannel
         pipeline.addLast("httpAggregator", new HttpObjectAggregator(MAX_HANDSHAKE_BYTES));
         pipeline.addLast("handshakeGuard", guard);
         pipeline.addLast("websocket", new WebSocketServerProtocolHandler(protocol));
+        // Chromium splits a message above ~128 KiB (a camera photo) into continuation frames.
+        pipeline.addLast("frameAggregator", new WebSocketFrameAggregator(MAX_FRAME_BYTES));
         pipeline.addLast("frameDecoder", frameDecoder);
         pipeline.addLast("frameEncoder", frameEncoder);
 
