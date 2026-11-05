@@ -19,12 +19,14 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The "%hotel%gram" phone app: a feed of posts with likes and comments. A post is either a camera
  * photo (published from the camera checkout, picked from the photos the player owns as furni) or
- * a short text. Headers 4850-4861, mirrored in olympus-renderer {@code IncomingHeader}/{@code OutgoingHeader}.
+ * a short text. Headers 4850-4865, mirrored in olympus-renderer {@code IncomingHeader}/{@code OutgoingHeader}.
  */
 public final class Gram {
     private static final Logger LOGGER = LoggerFactory.getLogger(Gram.class);
@@ -41,15 +43,22 @@ public final class Gram {
     public static final int PHOTOS = 4859;
     public static final int PUBLISH_PHOTO = 4860;
     public static final int PUBLISH_TEXT = 4861;
+    public static final int NEW_POST = 4862;
+    public static final int GET_PROFILE = 4863;
+    public static final int PROFILE = 4864;
+    public static final int FOLLOW = 4865;
 
     public static final String POSTS_TABLE = "olympus_gram_posts";
     public static final String LIKES_TABLE = "olympus_gram_likes";
     public static final String COMMENTS_TABLE = "olympus_gram_comments";
-    public static final String[] TABLES = {POSTS_TABLE, LIKES_TABLE, COMMENTS_TABLE};
+    public static final String FOLLOWS_TABLE = "olympus_gram_follows";
+    public static final String[] TABLES = {POSTS_TABLE, LIKES_TABLE, COMMENTS_TABLE, FOLLOWS_TABLE};
 
     public static final int PAGE_SIZE = 20;
-    /** The {@code userId} of a feed request that asks for the viewer's own posts plus the messenger friends' ones. */
+    /** The {@code userId} of a feed request that asks for the home feed: the viewer's posts plus those of the friends and the followed users. */
     public static final int FRIENDS_FEED = -1;
+    /** The {@code userId} of a feed request that asks for every post, the most liked and commented first. */
+    public static final int EXPLORE_FEED = -2;
     public static final int MAX_COMMENT_LENGTH = 160;
     public static final int MAX_TEXT_LENGTH = 280;
     public static final int MAX_URL_LENGTH = 255;
@@ -61,6 +70,10 @@ public final class Gram {
             + "(SELECT COUNT(*) FROM `" + COMMENTS_TABLE + "` c WHERE c.post_id = p.id), "
             + "EXISTS(SELECT 1 FROM `" + LIKES_TABLE + "` v WHERE v.post_id = p.id AND v.user_id = ?) ";
     private static final String POST_FROM = "FROM `" + POSTS_TABLE + "` p INNER JOIN users u ON u.id = p.user_id LEFT JOIN rooms r ON r.id = p.room_id ";
+    private static final String POPULARITY = "((SELECT COUNT(*) FROM `" + LIKES_TABLE + "` l2 WHERE l2.post_id = p.id) + (SELECT COUNT(*) FROM `" + COMMENTS_TABLE + "` c2 WHERE c2.post_id = p.id))";
+    private static final String HOME_FILTER = "WHERE (p.user_id = ? "
+            + "OR p.user_id IN (SELECT f.user_two_id FROM messenger_friendships f WHERE f.user_one_id = ?) "
+            + "OR p.user_id IN (SELECT w.user_id FROM `" + FOLLOWS_TABLE + "` w WHERE w.follower_id = ?)) ";
 
     private Gram() {
     }
@@ -93,6 +106,13 @@ public final class Gram {
                         + "PRIMARY KEY (`id`), "
                         + "INDEX `post` (`post_id`)"
                         + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+                statement.executeUpdate("CREATE TABLE IF NOT EXISTS `" + FOLLOWS_TABLE + "` ("
+                        + "`follower_id` INT NOT NULL, "
+                        + "`user_id` INT NOT NULL, "
+                        + "`created` INT NOT NULL, "
+                        + "PRIMARY KEY (`follower_id`, `user_id`), "
+                        + "INDEX `followed` (`user_id`)"
+                        + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
                 /* the first cut keyed likes and comments on camera_web.photo_id */
                 if (SchemaSupport.columnExists(connection, LIKES_TABLE, "photo_id")) {
@@ -108,20 +128,20 @@ public final class Gram {
     }
 
     /**
-     * One page of the feed, newest first. {@code userId > 0} restricts it to that user's posts,
-     * {@link #FRIENDS_FEED} to the viewer and the people in the viewer's messenger (friendships are
-     * stored in both directions, so one side of the table is enough); {@code 0} is the whole hotel.
+     * One page of the feed. {@code userId > 0} restricts it to that user's posts, {@link #FRIENDS_FEED}
+     * is the home feed (the viewer, the messenger friends - stored in both directions, so one side of the
+     * table is enough - and the followed users), {@link #EXPLORE_FEED} is every post by popularity;
+     * {@code 0} is the whole hotel, newest first.
      */
     public static GramFeedPage feed(int viewerId, int page, int userId) {
         int safePage = Math.max(0, page);
-        int scope = userId < 0 ? FRIENDS_FEED : userId;
+        int scope = userId < 0 ? Math.max(userId, EXPLORE_FEED) : userId;
         List<GramPost> posts = new ArrayList<>();
         boolean hasMore = false;
 
-        String filter = scope > 0 ? "WHERE p.user_id = ? "
-                : scope == FRIENDS_FEED ? "WHERE (p.user_id = ? OR p.user_id IN (SELECT f.user_two_id FROM messenger_friendships f WHERE f.user_one_id = ?)) "
-                : "";
-        String sql = "SELECT " + POST_COLUMNS + POST_FROM + filter + "ORDER BY p.id DESC LIMIT ? OFFSET ?";
+        String filter = scope > 0 ? "WHERE p.user_id = ? " : scope == FRIENDS_FEED ? HOME_FILTER : "";
+        String order = scope == EXPLORE_FEED ? "ORDER BY " + POPULARITY + " DESC, p.id DESC " : "ORDER BY p.id DESC ";
+        String sql = "SELECT " + POST_COLUMNS + POST_FROM + filter + order + "LIMIT ? OFFSET ?";
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -129,6 +149,7 @@ public final class Gram {
             statement.setInt(index++, viewerId);
             if (scope > 0) statement.setInt(index++, scope);
             if (scope == FRIENDS_FEED) {
+                statement.setInt(index++, viewerId);
                 statement.setInt(index++, viewerId);
                 statement.setInt(index++, viewerId);
             }
@@ -154,6 +175,69 @@ public final class Gram {
     private static GramPost readPost(ResultSet set) throws SQLException {
         return new GramPost(set.getInt(1), set.getInt(2), set.getString(3), set.getString(4), set.getInt(5), set.getString(6),
                 set.getInt(7), set.getString(8), set.getString(9), set.getInt(10), set.getInt(11), set.getBoolean(12));
+    }
+
+    /** One post as the viewer sees it, or {@code null} when it is gone. */
+    public static GramPost post(int viewerId, int postId) {
+        String sql = "SELECT " + POST_COLUMNS + POST_FROM + "WHERE p.id = ?";
+
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, viewerId);
+            statement.setInt(2, postId);
+
+            try (ResultSet set = statement.executeQuery()) {
+                return set.next() ? readPost(set) : null;
+            }
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> gram post query failed", e);
+            return null;
+        }
+    }
+
+    /** The profile header of a user as the viewer sees it, or {@code null} for an unknown user. */
+    public static GramProfile profile(int viewerId, int userId) {
+        String sql = "SELECT u.id, u.username, u.look, u.motto, "
+                + "(SELECT COUNT(*) FROM `" + POSTS_TABLE + "` p WHERE p.user_id = u.id), "
+                + "(SELECT COUNT(*) FROM `" + FOLLOWS_TABLE + "` a WHERE a.user_id = u.id), "
+                + "(SELECT COUNT(*) FROM `" + FOLLOWS_TABLE + "` b WHERE b.follower_id = u.id), "
+                + "EXISTS(SELECT 1 FROM `" + FOLLOWS_TABLE + "` m WHERE m.user_id = u.id AND m.follower_id = ?) "
+                + "FROM users u WHERE u.id = ?";
+
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, viewerId);
+            statement.setInt(2, userId);
+
+            try (ResultSet set = statement.executeQuery()) {
+                if (!set.next()) return null;
+
+                return new GramProfile(set.getInt(1), set.getString(2), set.getString(3), set.getString(4) == null ? "" : set.getString(4),
+                        set.getInt(5), set.getInt(6), set.getInt(7), set.getBoolean(8));
+            }
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> gram profile query failed", e);
+            return null;
+        }
+    }
+
+    /** Follows or unfollows a user; following yourself is ignored. */
+    public static void setFollow(int followerId, int userId, boolean follow) {
+        if (followerId == userId || userId <= 0) return;
+
+        String sql = follow
+                ? "INSERT IGNORE INTO `" + FOLLOWS_TABLE + "` (`follower_id`, `user_id`, `created`) VALUES (?, ?, ?)"
+                : "DELETE FROM `" + FOLLOWS_TABLE + "` WHERE `follower_id` = ? AND `user_id` = ?";
+
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, followerId);
+            statement.setInt(2, userId);
+            if (follow) statement.setInt(3, Emulator.getIntUnixTimestamp());
+            statement.executeUpdate();
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> gram follow update failed", e);
+        }
     }
 
     /** Counters of one post for the viewer, or {@code null} when the post is gone. */
@@ -279,21 +363,70 @@ public final class Gram {
                 }
             }
 
+            int postId;
+
             try (PreparedStatement statement = connection.prepareStatement(
-                    "INSERT INTO `" + POSTS_TABLE + "` (`user_id`, `room_id`, `url`, `message`, `created`) VALUES (?, ?, ?, ?, ?)")) {
+                    "INSERT INTO `" + POSTS_TABLE + "` (`user_id`, `room_id`, `url`, `message`, `created`) VALUES (?, ?, ?, ?, ?)",
+                    Statement.RETURN_GENERATED_KEYS)) {
                 statement.setInt(1, userId);
                 statement.setInt(2, roomId);
                 statement.setString(3, url);
                 statement.setString(4, message);
                 statement.setInt(5, Emulator.getIntUnixTimestamp());
                 statement.executeUpdate();
+
+                try (ResultSet keys = statement.getGeneratedKeys()) {
+                    postId = keys.next() ? keys.getInt(1) : 0;
+                }
             }
+
+            if (postId > 0) announce(postId, userId);
 
             return true;
         } catch (SQLException e) {
             LOGGER.error("Olympus UI -> gram post insert failed", e);
             return false;
         }
+    }
+
+    /**
+     * Pushes a fresh post to every online player so the open feeds grow in place. {@code inHome} tells
+     * each receiver whether the author belongs to their home feed (themselves, a friend, someone they follow).
+     */
+    private static void announce(int postId, int authorId) {
+        GramPost post = post(authorId, postId);
+
+        if (post == null) return;
+
+        Set<Integer> followers = followersOf(authorId);
+
+        for (Habbo habbo : Emulator.getGameEnvironment().getHabboManager().getOnlineHabbos().values()) {
+            if (habbo.getClient() == null) continue;
+
+            int receiverId = habbo.getHabboInfo().getId();
+            boolean inHome = receiverId == authorId
+                    || followers.contains(receiverId)
+                    || (habbo.getMessenger() != null && habbo.getMessenger().getFriends().containsKey(authorId));
+
+            habbo.getClient().sendResponse(new GramNewPostComposer(post, inHome));
+        }
+    }
+
+    private static Set<Integer> followersOf(int userId) {
+        Set<Integer> followers = new HashSet<>();
+
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement("SELECT `follower_id` FROM `" + FOLLOWS_TABLE + "` WHERE `user_id` = ?")) {
+            statement.setInt(1, userId);
+
+            try (ResultSet set = statement.executeQuery()) {
+                while (set.next()) followers.add(set.getInt(1));
+            }
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> gram followers query failed", e);
+        }
+
+        return followers;
     }
 
     public static void setLike(int userId, int postId, boolean liked) {
