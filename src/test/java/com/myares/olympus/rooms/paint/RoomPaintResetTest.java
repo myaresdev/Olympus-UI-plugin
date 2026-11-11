@@ -6,9 +6,9 @@ import static org.junit.Assert.assertEquals;
 
 public class RoomPaintResetTest {
     @Test
-    public void clientDefaultsMatchTheRendererFallbacks() {
-        assertEquals("111", RoomPaintReset.DEFAULT_FLOOR);
-        assertEquals("201", RoomPaintReset.DEFAULT_WALLPAPER);
+    public void resetSendsNoPaintSoTheRendererAppliesItsConfiguredDefault() {
         assertEquals("0.0", RoomPaintReset.NONE);
+        assertEquals(RoomPaintReset.NONE, RoomPaintReset.DEFAULT_FLOOR);
+        assertEquals(RoomPaintReset.NONE, RoomPaintReset.DEFAULT_WALLPAPER);
     }
 }

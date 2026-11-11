@@ -6,15 +6,16 @@ import com.eu.habbo.messages.outgoing.rooms.RoomPaintComposer;
 /**
  * Packets 7020 (RoomRemoveBackground) and 7021 (RoomRemovePaint): the room goes back to the
  * default floor, wallpaper or landscape. Arcturus stores "0.0" for "no paint" and skips the
- * paint packet on enter, so the client is told the renderer defaults explicitly.
+ * paint packet on enter; the reset sends "0.0" explicitly and the renderer turns it into the
+ * hotel default surface (room.default.floor / room.default.wall in renderer-config.json).
  */
 public final class RoomPaintReset {
     public static final int ROOM_REMOVE_BACKGROUND = 7020;
     public static final int ROOM_REMOVE_PAINT = 7021;
 
     public static final String NONE = "0.0";
-    public static final String DEFAULT_FLOOR = "111";
-    public static final String DEFAULT_WALLPAPER = "201";
+    public static final String DEFAULT_FLOOR = NONE;
+    public static final String DEFAULT_WALLPAPER = NONE;
 
     private RoomPaintReset() {
     }
