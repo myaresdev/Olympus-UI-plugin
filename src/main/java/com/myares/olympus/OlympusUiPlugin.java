@@ -132,6 +132,8 @@ import com.myares.olympus.rooms.paint.RoomRemovePaintEvent;
 import com.myares.olympus.rooms.style.BuildersToolRoomStyleEvent;
 import com.myares.olympus.rooms.style.BuildersToolStyleEvent;
 import com.myares.olympus.rooms.style.FurniStyleManager;
+import com.myares.olympus.rooms.surface.RoomSurfaceStyleManager;
+import com.myares.olympus.rooms.surface.SetRoomSurfaceStyleEvent;
 import com.myares.olympus.rooms.walktile.BuildersToolRoomWalkTileEvent;
 import com.myares.olympus.rooms.walktile.BuildersToolWalkTileEvent;
 import com.myares.olympus.rooms.walktile.WalkTileManager;
@@ -238,6 +240,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
     @EventHandler
     public void onHabboAddedToRoom(HabboAddedToRoomEvent event) {
         FurniStyleManager.sendRoomStyles(event.habbo, event.room);
+        RoomSurfaceStyleManager.sendRoomStyle(event.habbo, event.room);
         event.habbo.getClient().sendResponse(new WiredEnvironmentComposer());
         NickIcons.onHabboAddedToRoom(event.habbo, event.room);
     }
@@ -461,6 +464,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, BuildersToolMoveEvent.HEADER, BuildersToolMoveEvent.class);
             PacketOverrides.replaceHandler(packets, FurniStyleManager.BUILDERS_TOOL_STYLE, BuildersToolStyleEvent.class);
             PacketOverrides.replaceHandler(packets, FurniStyleManager.BUILDERS_TOOL_ROOM_STYLE, BuildersToolRoomStyleEvent.class);
+            PacketOverrides.replaceHandler(packets, RoomSurfaceStyleManager.SET_ROOM_SURFACE_STYLE, SetRoomSurfaceStyleEvent.class);
             PacketOverrides.replaceHandler(packets, WalkTileManager.BUILDERS_TOOL_WALK_TILE, BuildersToolWalkTileEvent.class);
             PacketOverrides.replaceHandler(packets, WalkTileManager.BUILDERS_TOOL_ROOM_WALK_TILE, BuildersToolRoomWalkTileEvent.class);
             PacketOverrides.replaceHandler(packets, RareValuesCatalog.REQUEST_RARE_VALUES, RequestRareValuesEvent.class);
