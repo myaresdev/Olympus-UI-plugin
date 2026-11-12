@@ -20,7 +20,8 @@ public final class RoomAmbientManager {
 
     /*
      * Both ways: enabled, mode, fixed grade (color, brightness %, saturation %, contrast %),
-     * keyframe count, then minute + grade per keyframe.
+     * keyframe count, then minute + grade per keyframe. 4837 ends with the hotel clock
+     * (epoch seconds, zone id).
      */
     public static final int ROOM_AMBIENT = 4837;
     public static final int SET_ROOM_AMBIENT = 4838;
@@ -51,10 +52,8 @@ public final class RoomAmbientManager {
     public static void sendRoomAmbient(Habbo habbo, Room room) {
         if (room == null || habbo.getClient() == null) return;
 
-        RoomAmbient ambient = load(room.getId());
-        if (ambient.isDefault()) return;
-
-        habbo.getClient().sendResponse(new RoomAmbientComposer(ambient));
+        /* An untouched room gets it too: the editor previews the cycle on the clock in the packet. */
+        habbo.getClient().sendResponse(new RoomAmbientComposer(load(room.getId())));
     }
 
     /* A default ambient is a delete: the table only keeps real overrides. The room is told either way. */

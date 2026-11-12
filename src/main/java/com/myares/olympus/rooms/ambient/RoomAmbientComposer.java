@@ -2,6 +2,7 @@ package com.myares.olympus.rooms.ambient;
 
 import com.eu.habbo.messages.ServerMessage;
 import com.eu.habbo.messages.outgoing.MessageComposer;
+import com.myares.olympus.hotelview.HotelClock;
 
 public class RoomAmbientComposer extends MessageComposer {
     private final RoomAmbient ambient;
@@ -21,6 +22,9 @@ public class RoomAmbientComposer extends MessageComposer {
             this.response.appendInt(keyframe.minute);
             appendGrade(keyframe.grade);
         }
+        /* Same tail as the landing packet: the clock the daily cycle is resolved on. */
+        this.response.appendInt(HotelClock.nowSeconds());
+        this.response.appendString(HotelClock.timeZone());
         return this.response;
     }
 

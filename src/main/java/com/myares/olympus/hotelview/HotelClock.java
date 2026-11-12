@@ -12,7 +12,7 @@ import java.time.ZoneId;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * The clock the hotel view day/night schedule runs on. Neither the player's PC nor the
+ * The clock the day/night cycles run on (hotel view background, room ambient). Neither the player's PC nor the
  * emulator host is trusted for it: the time comes from an NTP pool (SNTP, one UDP round
  * trip) and is kept as an offset against the JVM's monotonic clock, refreshed every hour.
  * Until the first successful sync, or when the pool is unreachable, the host clock stands
