@@ -12,13 +12,13 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 /**
- * Floor and wall opacity / tint per room. Nothing here touches Room state: the values
+ * Floor and wall opacity / tint and background colour per room. Nothing here touches Room state: the values
  * only travel to clients and live in olympus_room_surface_style.
  */
 public final class RoomSurfaceStyleManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(RoomSurfaceStyleManager.class);
 
-    /* Server -> client: floor alpha %, floor tint, wall alpha %, wall tint. Client -> server: the same four ints. */
+    /* Both ways: floor alpha %, floor tint, wall alpha %, wall tint, background colour. */
     public static final int ROOM_SURFACE_STYLE = 4835;
     public static final int SET_ROOM_SURFACE_STYLE = 4836;
 
@@ -28,13 +28,13 @@ public final class RoomSurfaceStyleManager {
     public static RoomSurfaceStyle load(int roomId) {
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "SELECT floor_alpha, floor_tint, wall_alpha, wall_tint FROM " + RoomSurfaceStyleMigration.TABLE
+                     "SELECT floor_alpha, floor_tint, wall_alpha, wall_tint, background_color FROM " + RoomSurfaceStyleMigration.TABLE
                              + " WHERE room_id = ?")) {
             statement.setInt(1, roomId);
             try (ResultSet set = statement.executeQuery()) {
                 if (set.next()) {
                     return new RoomSurfaceStyle(roomId, set.getInt("floor_alpha"), set.getInt("floor_tint"),
-                            set.getInt("wall_alpha"), set.getInt("wall_tint"));
+                            set.getInt("wall_alpha"), set.getInt("wall_tint"), set.getInt("background_color"));
                 }
             }
         } catch (SQLException e) {
@@ -60,18 +60,19 @@ public final class RoomSurfaceStyleManager {
             try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
                  PreparedStatement statement = connection.prepareStatement(
                          "INSERT INTO " + RoomSurfaceStyleMigration.TABLE
-                                 + " (room_id, floor_alpha, floor_tint, wall_alpha, wall_tint, updated_by, updated_at)"
-                                 + " VALUES (?, ?, ?, ?, ?, ?, ?)"
+                                 + " (room_id, floor_alpha, floor_tint, wall_alpha, wall_tint, background_color, updated_by, updated_at)"
+                                 + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
                                  + " ON DUPLICATE KEY UPDATE floor_alpha = VALUES(floor_alpha), floor_tint = VALUES(floor_tint),"
-                                 + " wall_alpha = VALUES(wall_alpha), wall_tint = VALUES(wall_tint),"
+                                 + " wall_alpha = VALUES(wall_alpha), wall_tint = VALUES(wall_tint), background_color = VALUES(background_color),"
                                  + " updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)")) {
                 statement.setInt(1, style.roomId);
                 statement.setInt(2, style.floorAlpha);
                 statement.setInt(3, style.floorTint);
                 statement.setInt(4, style.wallAlpha);
                 statement.setInt(5, style.wallTint);
-                statement.setInt(6, by == null ? 0 : by.getHabboInfo().getId());
-                statement.setInt(7, Emulator.getIntUnixTimestamp());
+                statement.setInt(6, style.backgroundColor);
+                statement.setInt(7, by == null ? 0 : by.getHabboInfo().getId());
+                statement.setInt(8, Emulator.getIntUnixTimestamp());
                 statement.executeUpdate();
             } catch (SQLException e) {
                 LOGGER.error("Olympus UI -> could not save the surface style of room {}", style.roomId, e);

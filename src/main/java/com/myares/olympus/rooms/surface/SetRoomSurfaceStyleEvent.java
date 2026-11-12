@@ -5,7 +5,7 @@ import com.eu.habbo.habbohotel.rooms.Room;
 import com.eu.habbo.habbohotel.users.Habbo;
 import com.eu.habbo.messages.incoming.MessageHandler;
 
-/** Client -> server: floor alpha %, floor tint, wall alpha %, wall tint; saved and broadcast to the room. */
+/** Client -> server: floor alpha %, floor tint, wall alpha %, wall tint, background colour; saved and broadcast to the room. */
 public class SetRoomSurfaceStyleEvent extends MessageHandler {
     @Override
     public int getRatelimit() {
@@ -20,8 +20,14 @@ public class SetRoomSurfaceStyleEvent extends MessageHandler {
 
         if (!room.hasRights(habbo) && !habbo.hasPermission(Permission.ACC_ANYROOMOWNER)) return;
 
-        RoomSurfaceStyle style = new RoomSurfaceStyle(room.getId(), this.packet.readInt(), this.packet.readInt(),
-                this.packet.readInt(), this.packet.readInt());
+        int floorAlpha = this.packet.readInt();
+        int floorTint = this.packet.readInt();
+        int wallAlpha = this.packet.readInt();
+        int wallTint = this.packet.readInt();
+        /* A client that predates the background colour stops after the wall tint. */
+        int backgroundColor = this.packet.bytesAvailable() >= 4 ? this.packet.readInt() : RoomSurfaceStyle.NO_TINT;
+
+        RoomSurfaceStyle style = new RoomSurfaceStyle(room.getId(), floorAlpha, floorTint, wallAlpha, wallTint, backgroundColor);
         RoomSurfaceStyleManager.save(room, style, habbo);
     }
 }

@@ -17,6 +17,7 @@ public class RoomSurfaceStyleComposer extends MessageComposer {
         this.response.appendInt(this.style.floorTint);
         this.response.appendInt(this.style.wallAlpha);
         this.response.appendInt(this.style.wallTint);
+        this.response.appendInt(this.style.backgroundColor);
         return this.response;
     }
 }

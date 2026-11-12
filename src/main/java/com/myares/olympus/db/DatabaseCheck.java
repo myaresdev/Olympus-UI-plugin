@@ -125,7 +125,9 @@ public final class DatabaseCheck {
                 .column(OlympusMessenger.MESSAGES_TABLE, OlympusMessenger.DELETED_AT)
                 .column(OlympusMessenger.MEMBERS_TABLE, OlympusMessenger.CLEARED_BEFORE_ID));
         list.add(new Feature("furni style", FurniStyleMigration::run).tables(FurniStyleMigration.TABLE));
-        list.add(new Feature("room surface style", RoomSurfaceStyleMigration::run).tables(RoomSurfaceStyleMigration.TABLE));
+        list.add(new Feature("room surface style", RoomSurfaceStyleMigration::run)
+                .tables(RoomSurfaceStyleMigration.TABLE)
+                .column(RoomSurfaceStyleMigration.TABLE, RoomSurfaceStyleMigration.BACKGROUND_COLOR));
         list.add(new Feature("room ambient", RoomAmbientMigration::run).tables(RoomAmbientMigration.TABLE));
         list.add(new Feature("walk tile base item", WalkTileMigration::run));
         list.add(new Feature("wired access", WiredAccess::migrate).tables(WiredAccess.TABLE));
