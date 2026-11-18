@@ -126,6 +126,7 @@ import com.myares.olympus.rarevalues.RequestRareValuesEvent;
 import com.myares.olympus.rooms.BuildersToolMoveEvent;
 import com.myares.olympus.rooms.RequestRoomSettingsOwnerEvent;
 import com.myares.olympus.rooms.RoomRequestBannedUsersOwnerEvent;
+import com.myares.olympus.rooms.floorplan.FloorPlanSaveEvent;
 import com.myares.olympus.rooms.paint.RoomPaintReset;
 import com.myares.olympus.rooms.paint.RoomRemoveBackgroundEvent;
 import com.myares.olympus.rooms.paint.RoomRemovePaintEvent;
@@ -465,6 +466,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, SEND_CHAT_GIF, SendChatGifEvent.class);
             PacketOverrides.replaceHandler(packets, SAVE_VOICE_MESSAGE, SaveVoiceMessageEvent.class);
             PacketOverrides.replaceHandler(packets, BuildersToolMoveEvent.HEADER, BuildersToolMoveEvent.class);
+            PacketOverrides.replaceHandler(packets, FloorPlanSaveEvent.HEADER, FloorPlanSaveEvent.class);
             PacketOverrides.replaceHandler(packets, FurniStyleManager.BUILDERS_TOOL_STYLE, BuildersToolStyleEvent.class);
             PacketOverrides.replaceHandler(packets, FurniStyleManager.BUILDERS_TOOL_ROOM_STYLE, BuildersToolRoomStyleEvent.class);
             PacketOverrides.replaceHandler(packets, RoomSurfaceStyleManager.SET_ROOM_SURFACE_STYLE, SetRoomSurfaceStyleEvent.class);
