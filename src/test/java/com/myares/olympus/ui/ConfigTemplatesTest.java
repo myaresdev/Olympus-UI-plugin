@@ -41,10 +41,10 @@ public class ConfigTemplatesTest {
         assertEquals(before, template.toString());
 
         JsonObject overrides = new JsonObject();
-        overrides.addProperty("hotel.name", "Habbz");
+        overrides.addProperty("hotel.name", "Olympus");
         overrides.add("discord.servers", JsonNull.INSTANCE);
         JsonObject ui = ConfigTemplates.apply(ConfigTemplates.load(ConfigTemplates.UI), overrides);
-        assertEquals("Habbz", ui.get("hotel.name").getAsString());
+        assertEquals("Olympus", ui.get("hotel.name").getAsString());
         assertFalse(ui.has("discord.servers"));
         assertEquals(ConfigTemplates.load(ConfigTemplates.UI).toString(), ConfigTemplates.apply(ConfigTemplates.load(ConfigTemplates.UI), (JsonObject) null).toString());
     }
