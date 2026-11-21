@@ -55,6 +55,19 @@ public final class WiredMonitor {
         if (room != null) ROOMS.remove(room.getId());
     }
 
+    /* Read-only: a room that never ran wired gets no entry from being listed. */
+    public static int usage(Room room, long now, int cap) {
+        RoomLoad load = ROOMS.get(room.getId());
+
+        return load != null ? load.usage(now, cap) : 0;
+    }
+
+    public static boolean isHeavy(Room room, long now, int cap) {
+        RoomLoad load = ROOMS.get(room.getId());
+
+        return load != null && load.isHeavy(now, cap);
+    }
+
     public static final class LogEntry {
         final String type;
         final String severity;

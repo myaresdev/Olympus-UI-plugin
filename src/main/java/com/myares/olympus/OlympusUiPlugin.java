@@ -79,6 +79,8 @@ import com.myares.olympus.discord.DiscordLinkRequestEvent;
 import com.myares.olympus.discord.DiscordLinks;
 import com.myares.olympus.discord.DiscordStatusRequestEvent;
 import com.myares.olympus.discord.DiscordUnlinkEvent;
+import com.myares.olympus.emustats.EmuStats;
+import com.myares.olympus.emustats.EmuStatsRequestEvent;
 import com.myares.olympus.friends.ConsoleTypingEvent;
 import com.myares.olympus.friends.MarkConsoleReadEvent;
 import com.myares.olympus.friends.RequestFriendRoomsEvent;
@@ -474,6 +476,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, WalkTileManager.BUILDERS_TOOL_WALK_TILE, BuildersToolWalkTileEvent.class);
             PacketOverrides.replaceHandler(packets, WalkTileManager.BUILDERS_TOOL_ROOM_WALK_TILE, BuildersToolRoomWalkTileEvent.class);
             PacketOverrides.replaceHandler(packets, RareValuesCatalog.REQUEST_RARE_VALUES, RequestRareValuesEvent.class);
+            PacketOverrides.replaceHandler(packets, EmuStats.REQUEST, EmuStatsRequestEvent.class);
             PacketOverrides.replaceHandler(packets, WiredAccess.WIRED_ROOM_SETTINGS_REQUEST, WiredRoomSettingsRequestEvent.class);
             PacketOverrides.replaceHandler(packets, WiredAccess.WIRED_ROOM_SETTINGS_SAVE, WiredRoomSettingsSaveEvent.class);
             PacketOverrides.replaceHandler(packets, WiredMonitor.WIRED_MONITOR_REQUEST, WiredMonitorRequestEvent.class);
