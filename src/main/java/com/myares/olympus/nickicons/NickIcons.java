@@ -26,8 +26,8 @@ import java.util.Set;
  * Nick icons: a small catalog of animated icons shown next to the username (Olympus-UI ships them as
  * {@code user_custom/nick_icons/<key>.gif}). Arcturus has no notion of them, so the plugin owns the
  * catalog, the purchases, the active icon and the display order, and answers the 7015-7019 packets
- * Olympus-UI's "Personalizza identità" window speaks. Prefixes stay out of scope: the same payload
- * carries empty prefix lists so the window renders its tabs without hanging.
+ * Olympus-UI's "Personalizza identità" window speaks. The same window sells prefixes: {@link Prefixes}
+ * owns those, and their lists ride in the 7004 payload sent from here.
  */
 public final class NickIcons {
     private static final Logger LOGGER = LoggerFactory.getLogger(NickIcons.class);
@@ -211,7 +211,8 @@ public final class NickIcons {
     public static void send(Habbo habbo) {
         if (habbo == null || habbo.getClient() == null) return;
 
-        habbo.getClient().sendResponse(new UserNickIconsComposer(getCatalog(), load(habbo.getHabboInfo().getId())));
+        int userId = habbo.getHabboInfo().getId();
+        habbo.getClient().sendResponse(new UserNickIconsComposer(getCatalog(), load(userId), Prefixes.pricing(), Prefixes.getCatalog(), Prefixes.load(userId)));
     }
 
     public static void purchase(Habbo habbo, String iconKey) {
@@ -322,7 +323,7 @@ public final class NickIcons {
         return displayOrder != null && DISPLAY_ORDERS.contains(displayOrder) ? displayOrder : DEFAULT_DISPLAY_ORDER;
     }
 
-    private static void fail(Habbo habbo, String message) {
+    static void fail(Habbo habbo, String message) {
         if (habbo.getClient() == null) return;
 
         habbo.getClient().sendResponse(new NickIconPurchaseFailedComposer(message));
@@ -335,11 +336,11 @@ public final class NickIcons {
         if (room == null || habbo.getRoomUnit() == null) return;
 
         int userId = habbo.getHabboInfo().getId();
-        room.sendComposer(new RoomUnitCustomizationComposer(habbo, load(userId), InfostandDecoration.load(userId)).compose());
+        room.sendComposer(new RoomUnitCustomizationComposer(habbo, load(userId), Prefixes.active(userId), InfostandDecoration.load(userId)).compose());
     }
 
     /**
-     * On room enter the stock composers describe the users without icons or infostand decoration
+     * On room enter the stock composers describe the users without icons, prefix or infostand decoration
      * (the Arcturus dialect of RoomUsersComposer has no slot for them). Once the client has the
      * units, send every customisation in the room to the newcomer and the newcomer's to everyone.
      */
@@ -354,10 +355,11 @@ public final class NickIcons {
 
                 int otherId = other.getHabboInfo().getId();
                 UserIcons icons = load(otherId);
+                Prefixes.Prefix prefix = Prefixes.active(otherId);
                 InfostandDecoration.Decoration decoration = InfostandDecoration.load(otherId);
-                if (icons.activeId == 0 && DEFAULT_DISPLAY_ORDER.equals(icons.displayOrder) && decoration.isDefault()) continue;
+                if (icons.activeId == 0 && prefix.id == 0 && DEFAULT_DISPLAY_ORDER.equals(icons.displayOrder) && decoration.isDefault()) continue;
 
-                habbo.getClient().sendResponse(new RoomUnitCustomizationComposer(other, icons, decoration));
+                habbo.getClient().sendResponse(new RoomUnitCustomizationComposer(other, icons, prefix, decoration));
             }
 
             syncRoom(habbo);

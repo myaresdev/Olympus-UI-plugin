@@ -8,18 +8,20 @@ import com.myares.olympus.infostand.InfostandDecoration;
 
 /**
  * Arcturus' RoomUserDataComposer plus the trailing block Olympus-UI's RoomUnitInfoParser reads when
- * bytes remain: infostand decoration, nick icon, prefix strings (none), display order and border.
+ * bytes remain: infostand decoration, nick icon, active prefix, display order and border.
  * This is the only room packet whose Arcturus dialect still carries them, so it doubles as the
- * "icon/decoration changed" broadcast.
+ * "icon/prefix/decoration changed" broadcast.
  */
 public class RoomUnitCustomizationComposer extends MessageComposer {
     private final Habbo habbo;
     private final NickIcons.UserIcons icons;
+    private final Prefixes.Prefix prefix;
     private final InfostandDecoration.Decoration decoration;
 
-    public RoomUnitCustomizationComposer(Habbo habbo, NickIcons.UserIcons icons, InfostandDecoration.Decoration decoration) {
+    public RoomUnitCustomizationComposer(Habbo habbo, NickIcons.UserIcons icons, Prefixes.Prefix prefix, InfostandDecoration.Decoration decoration) {
         this.habbo = habbo;
         this.icons = icons;
+        this.prefix = prefix;
         this.decoration = decoration;
     }
 
@@ -36,11 +38,11 @@ public class RoomUnitCustomizationComposer extends MessageComposer {
         this.response.appendInt(this.decoration.overlay);
         this.response.appendInt(this.decoration.cardBackground);
         this.response.appendString(this.icons.activeIconKey());
-        this.response.appendString(""); // prefix text
-        this.response.appendString(""); // prefix color
-        this.response.appendString(""); // prefix icon
-        this.response.appendString(""); // prefix effect
-        this.response.appendString(""); // prefix font
+        this.response.appendString(this.prefix.text);
+        this.response.appendString(this.prefix.color);
+        this.response.appendString(this.prefix.icon);
+        this.response.appendString(this.prefix.effect);
+        this.response.appendString(this.prefix.font);
         this.response.appendString(this.icons.displayOrder);
         this.response.appendInt(this.decoration.border);
 

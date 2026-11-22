@@ -14,6 +14,7 @@ import com.myares.olympus.mentions.MentionManager;
 import com.myares.olympus.mentions.MentionPermissionMigration;
 import com.myares.olympus.mentions.MentionSchemaMigration;
 import com.myares.olympus.nickicons.NickIcons;
+import com.myares.olympus.nickicons.Prefixes;
 import com.myares.olympus.permissions.HandItemPermissionMigration;
 import com.myares.olympus.permissions.HousekeepingPermissionMigration;
 import com.myares.olympus.profile.ProfilePrefs;
@@ -147,6 +148,7 @@ public final class DatabaseCheck {
                         HotelViewLanding.GOAL_REWARDS_TABLE));
         list.add(new Feature("nick icons", NickIcons::migrate)
                 .tables(NickIcons.CATALOG_TABLE, NickIcons.OWNED_TABLE, NickIcons.ORDER_TABLE));
+        list.add(new Feature("prefixes", Prefixes::migrate).tables(Prefixes.CATALOG_TABLE, Prefixes.OWNED_TABLE));
         list.add(new Feature("infostand decoration", InfostandDecoration::migrate).tables(InfostandDecoration.TABLE));
         list.add(new Feature("custom badges", CustomBadges::migrate).tables(CustomBadges.TABLE));
         list.add(new Feature("snowstorm", SnowWarMigration::run)

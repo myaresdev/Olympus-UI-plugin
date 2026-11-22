@@ -10,6 +10,7 @@ import com.eu.habbo.messages.ServerMessage;
 import com.eu.habbo.messages.outgoing.MessageComposer;
 import com.eu.habbo.messages.outgoing.Outgoing;
 import com.myares.olympus.nickicons.NickIcons;
+import com.myares.olympus.nickicons.Prefixes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -94,11 +95,12 @@ public class OlympusUserProfileComposer extends MessageComposer {
         this.response.appendInt(0); // card background
         NickIcons.UserIcons nickIcons = NickIcons.load(this.habboInfo.getId());
         this.response.appendString(nickIcons.activeIconKey());
-        this.response.appendString(""); // prefix text
-        this.response.appendString(""); // prefix color
-        this.response.appendString(""); // prefix icon
-        this.response.appendString(""); // prefix effect
-        this.response.appendString(""); // prefix font
+        Prefixes.Prefix prefix = Prefixes.active(this.habboInfo.getId());
+        this.response.appendString(prefix.text);
+        this.response.appendString(prefix.color);
+        this.response.appendString(prefix.icon);
+        this.response.appendString(prefix.effect);
+        this.response.appendString(prefix.font);
         this.response.appendString(nickIcons.displayOrder);
         this.response.appendInt(this.loadTotalBadges());
 

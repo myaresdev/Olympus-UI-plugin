@@ -7,6 +7,6 @@ public class RequestPrefixesEvent extends MessageHandler {
     public void handle() throws Exception {
         if (this.client.getHabbo() == null) return;
 
-        this.client.sendResponse(new UserPrefixesComposer());
+        Prefixes.sendOwned(this.client.getHabbo());
     }
 }
