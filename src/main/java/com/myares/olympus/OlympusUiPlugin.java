@@ -4,6 +4,7 @@ import com.eu.habbo.Emulator;
 import com.eu.habbo.habbohotel.rooms.Room;
 import com.eu.habbo.habbohotel.rooms.RoomChatMessage;
 import com.eu.habbo.habbohotel.rooms.RoomChatType;
+import com.eu.habbo.habbohotel.users.DanceType;
 import com.eu.habbo.habbohotel.users.Habbo;
 import com.eu.habbo.messages.PacketManager;
 import com.eu.habbo.messages.ServerMessage;
@@ -32,11 +33,14 @@ import com.eu.habbo.plugin.events.users.HabboAddedToRoomEvent;
 import com.eu.habbo.plugin.events.users.UserDisconnectEvent;
 import com.eu.habbo.plugin.events.users.UserExitRoomEvent;
 import com.eu.habbo.plugin.events.users.UserGetIPAddressEvent;
+import com.eu.habbo.plugin.events.users.UserIdleEvent;
 import com.eu.habbo.plugin.events.users.UserLoginEvent;
 import com.eu.habbo.plugin.events.users.UserRankChangedEvent;
+import com.eu.habbo.plugin.events.users.UserRespectedEvent;
 import com.eu.habbo.plugin.events.users.UserRightsGivenEvent;
 import com.eu.habbo.plugin.events.users.UserRightsTakenEvent;
 import com.eu.habbo.plugin.events.users.UserTalkEvent;
+import com.eu.habbo.plugin.events.users.catalog.UserCatalogItemPurchasedEvent;
 import com.myares.olympus.attachments.SaveVoiceMessageEvent;
 import com.myares.olympus.attachments.SendChatGifEvent;
 import com.myares.olympus.badges.BadgeInfo;
@@ -45,8 +49,14 @@ import com.myares.olympus.badges.GetBadgeInfoEvent;
 import com.myares.olympus.badges.RequestBadgeLeaderboardEvent;
 import com.myares.olympus.badges.UserWearBadgeSlotsEvent;
 import com.myares.olympus.battlepass.BattlePassManager;
+import com.myares.olympus.battlepass.BattlePassTask;
 import com.myares.olympus.battlepass.ClaimBattlePassTierEvent;
+import com.myares.olympus.battlepass.RequestBattlePassAdminEvent;
 import com.myares.olympus.battlepass.RequestBattlePassEvent;
+import com.myares.olympus.battlepass.SaveBattlePassSeasonEvent;
+import com.myares.olympus.battlepass.SaveBattlePassTasksEvent;
+import com.myares.olympus.battlepass.SaveBattlePassTiersEvent;
+import com.myares.olympus.battlepass.TrackedRoomUserActionEvent;
 import com.myares.olympus.gram.GetGramCommentsEvent;
 import com.myares.olympus.gram.GetGramFeedEvent;
 import com.myares.olympus.gram.GetGramPhotosEvent;
@@ -262,6 +272,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         RoomAmbientManager.sendRoomAmbient(event.habbo, event.room);
         event.habbo.getClient().sendResponse(new WiredEnvironmentComposer());
         NickIcons.onHabboAddedToRoom(event.habbo, event.room);
+        BattlePassManager.get().onRoomEntered(event.habbo, event.room.getId());
     }
 
     /* Fires before the room drops the leaver: the queue admits the next visitor once the slot is really free. */
@@ -373,13 +384,40 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         Habbo habbo = event.habbo;
         RoomChatMessage message = event.chatMessage;
 
-        if (habbo == null || message == null || message.getMessage() == null || message.getMessage().indexOf('@') < 0) return;
+        if (habbo == null || message == null || message.getMessage() == null) return;
+
+        boolean mentions = message.getMessage().indexOf('@') >= 0;
 
         Emulator.getThreading().run(() -> {
             if (message.isCommand) return;
 
-            MentionManager.get().process(habbo, habbo.getHabboInfo().getCurrentRoom(), message.getMessage());
+            BattlePassManager.get().trackTask(habbo, BattlePassTask.CHAT, 1);
+
+            if (mentions) MentionManager.get().process(habbo, habbo.getHabboInfo().getCurrentRoom(), message.getMessage());
         }, MENTION_DELAY_MS);
+    }
+
+    /* The dance packet fires this for "stop dancing" too, after the unit already holds the new dance. */
+    @EventHandler
+    public void onUserIdle(UserIdleEvent event) {
+        if (event.isCancelled() || event.habbo == null || event.reason != UserIdleEvent.IdleReason.DANCE) return;
+        if (event.habbo.getRoomUnit() == null || event.habbo.getRoomUnit().getDanceType() == DanceType.NONE) return;
+
+        BattlePassManager.get().trackTask(event.habbo, BattlePassTask.DANCE, 1);
+    }
+
+    @EventHandler
+    public void onUserRespected(UserRespectedEvent event) {
+        if (event.isCancelled() || event.from == null) return;
+
+        BattlePassManager.get().trackTask(event.from, BattlePassTask.RESPECT, 1);
+    }
+
+    @EventHandler
+    public void onCatalogItemPurchased(UserCatalogItemPurchasedEvent event) {
+        if (event.isCancelled() || event.habbo == null) return;
+
+        BattlePassManager.get().trackTask(event.habbo, BattlePassTask.PURCHASE, 1);
     }
 
     @EventHandler
@@ -463,6 +501,11 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, CONSOLE_TYPING, ConsoleTypingEvent.class);
             PacketOverrides.replaceHandler(packets, BattlePassManager.REQUEST_BATTLE_PASS, RequestBattlePassEvent.class);
             PacketOverrides.replaceHandler(packets, BattlePassManager.CLAIM_BATTLE_PASS_TIER, ClaimBattlePassTierEvent.class);
+            PacketOverrides.replaceHandler(packets, BattlePassManager.REQUEST_BATTLE_PASS_ADMIN, RequestBattlePassAdminEvent.class);
+            PacketOverrides.replaceHandler(packets, BattlePassManager.SAVE_BATTLE_PASS_SEASON, SaveBattlePassSeasonEvent.class);
+            PacketOverrides.replaceHandler(packets, BattlePassManager.SAVE_BATTLE_PASS_TIERS, SaveBattlePassTiersEvent.class);
+            PacketOverrides.replaceHandler(packets, BattlePassManager.SAVE_BATTLE_PASS_TASKS, SaveBattlePassTasksEvent.class);
+            PacketOverrides.replaceHandler(packets, TrackedRoomUserActionEvent.HEADER, TrackedRoomUserActionEvent.class);
             PacketOverrides.replaceHandler(packets, Gram.GET_FEED, GetGramFeedEvent.class);
             PacketOverrides.replaceHandler(packets, Gram.LIKE, GramLikeEvent.class);
             PacketOverrides.replaceHandler(packets, Gram.GET_COMMENTS, GetGramCommentsEvent.class);

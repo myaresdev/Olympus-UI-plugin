@@ -1,6 +1,7 @@
 package com.myares.olympus.db;
 
 import com.eu.habbo.Emulator;
+import com.myares.olympus.battlepass.BattlePassManager;
 import com.myares.olympus.battlepass.BattlePassMigration;
 import com.myares.olympus.custombadges.CustomBadges;
 import com.myares.olympus.discord.DiscordLinks;
@@ -120,7 +121,11 @@ public final class DatabaseCheck {
                 .columns(MentionSchemaMigration.SETTINGS_TABLE, MentionSchemaMigration.SETTINGS_COLUMNS));
         list.add(new Feature("mention permissions", MentionPermissionMigration::run)
                 .columns(PERMISSIONS_TABLE, MentionManager.PERMISSION_EVERYONE, MentionManager.PERMISSION_FRIENDS));
-        list.add(new Feature("battle pass", BattlePassMigration::run).tables(BattlePassMigration.TABLES));
+        list.add(new Feature("battle pass", BattlePassMigration::run)
+                .tables(BattlePassMigration.TABLES)
+                .column(BattlePassMigration.SEASONS_TABLE, BattlePassMigration.SEASON_DESCRIPTION_COLUMN)
+                .column(BattlePassMigration.TIERS_TABLE, BattlePassMigration.TIER_PREMIUM_COLUMN)
+                .column(PERMISSIONS_TABLE, BattlePassManager.PERMISSION_MANAGE));
         list.add(new Feature("gram", Gram::migrate).tables(Gram.TABLES));
         list.add(new Feature("messenger history", OlympusMessenger::migrate)
                 .tables(OlympusMessenger.TABLES)

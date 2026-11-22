@@ -10,48 +10,72 @@ public class BattlePassComposer extends MessageComposer {
     private final int onlineSeconds;
     private final int xpPerLogin;
     private final int xpPerHour;
+    private final boolean premium;
 
-    public BattlePassComposer(BattlePassSeason season, BattlePassProgress progress, int xp, int onlineSeconds, int xpPerLogin, int xpPerHour) {
+    public BattlePassComposer(BattlePassSeason season, BattlePassProgress progress, int xp, int onlineSeconds, int xpPerLogin, int xpPerHour, boolean premium) {
         this.season = season;
         this.progress = progress;
         this.xp = xp;
         this.onlineSeconds = onlineSeconds;
         this.xpPerLogin = xpPerLogin;
         this.xpPerHour = xpPerHour;
+        this.premium = premium;
     }
 
     @Override
     protected ServerMessage composeInternal() {
         this.response.init(BattlePassManager.BATTLE_PASS);
-        this.response.appendBoolean(this.season != null);
-
-        if (this.season == null) {
-            return this.response;
-        }
-
-        this.response.appendInt(this.season.getId());
-        this.response.appendString(this.season.getName());
-        this.response.appendInt(this.season.getEndsAt());
-        this.response.appendInt(this.xp);
-        this.response.appendInt(this.progress.getLoginDays());
-        this.response.appendInt(this.onlineSeconds / 60);
-        this.response.appendInt(this.xpPerLogin);
-        this.response.appendInt(this.xpPerHour);
-        this.response.appendInt(this.season.getTiers().size());
-
-        for (BattlePassTier tier : this.season.getTiers()) {
-            boolean claimed = this.progress.hasClaimed(tier.getId());
-
-            this.response.appendInt(tier.getLevel());
-            this.response.appendInt(tier.getXpRequired());
-            this.response.appendString(tier.getRewardType());
-            this.response.appendInt(tier.getAmount());
-            this.response.appendInt(tier.getPointsType());
-            this.response.appendString(tier.getData());
-            this.response.appendBoolean(!claimed && this.xp >= tier.getXpRequired());
-            this.response.appendBoolean(claimed);
-        }
+        write(this.response, this.season, this.progress, this.xp, this.onlineSeconds, this.xpPerLogin, this.xpPerHour, this.premium);
 
         return this.response;
+    }
+
+    /* Mirrored by BattlePassParser in olympus-renderer: any change here changes both. */
+    static void write(ServerMessage message, BattlePassSeason season, BattlePassProgress progress, int xp, int onlineSeconds, int xpPerLogin, int xpPerHour, boolean premium) {
+        message.appendBoolean(season != null);
+
+        if (season == null) return;
+
+        message.appendInt(season.getId());
+        message.appendString(season.getName());
+        message.appendString(season.getDescription());
+        message.appendInt(season.getEndsAt());
+        message.appendInt(xp);
+        message.appendInt(progress.getLoginDays());
+        message.appendInt(onlineSeconds / 60);
+        message.appendInt(xpPerLogin);
+        message.appendInt(xpPerHour);
+        message.appendBoolean(premium);
+        message.appendInt(season.getTiers().size());
+
+        for (BattlePassTier tier : season.getTiers()) {
+            boolean claimed = progress.hasClaimed(tier.getId());
+
+            message.appendInt(tier.getLevel());
+            message.appendBoolean(tier.isPremium());
+            message.appendInt(tier.getXpRequired());
+            message.appendString(tier.getRewardType());
+            message.appendInt(tier.getAmount());
+            message.appendInt(tier.getPointsType());
+            message.appendString(tier.getData());
+            message.appendBoolean(!claimed && xp >= tier.getXpRequired() && (premium || !tier.isPremium()));
+            message.appendBoolean(claimed);
+        }
+
+        message.appendInt(season.getTasks().size());
+
+        for (BattlePassTask task : season.getTasks()) {
+            message.appendInt(task.getId());
+            message.appendString(task.getType());
+            message.appendString(task.getTitle());
+            message.appendString(task.getDescription());
+            message.appendInt(Math.min(progress.getTaskProgress(task.getId()), task.maxGoal()));
+            message.appendInt(task.getLevels().size());
+
+            for (BattlePassTask.Level level : task.getLevels()) {
+                message.appendInt(level.goal);
+                message.appendInt(level.points);
+            }
+        }
     }
 }

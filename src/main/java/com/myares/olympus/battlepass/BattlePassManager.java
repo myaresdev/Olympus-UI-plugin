@@ -12,16 +12,17 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
-import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Daily logins and time spent online feed one XP counter per season; tiers unlock
+ * Daily logins, time spent online and the season's tasks feed one XP counter; tiers unlock
  * as the counter grows and the server hands out each reward exactly once.
- * XP is derived, never stored: login_days * xp_per_login + online_hours * xp_per_hour.
+ * XP is derived, never stored: login_days * xp_per_login + online_hours * xp_per_hour
+ * + the points of every task level reached.
  */
 public class BattlePassManager {
     private static final Logger LOGGER = LoggerFactory.getLogger(BattlePassManager.class);
@@ -29,11 +30,22 @@ public class BattlePassManager {
     public static final int REQUEST_BATTLE_PASS = 4820;
     public static final int CLAIM_BATTLE_PASS_TIER = 4821;
     public static final int BATTLE_PASS = 4822;
+    public static final int REQUEST_BATTLE_PASS_ADMIN = 4823;
+    public static final int SAVE_BATTLE_PASS_SEASON = 4824;
+    public static final int SAVE_BATTLE_PASS_TIERS = 4825;
+    public static final int SAVE_BATTLE_PASS_TASKS = 4826;
+    public static final int BATTLE_PASS_ADMIN = 4827;
+
+    /* Ranks holding it edit seasons, rewards and tasks from the client. */
+    public static final String PERMISSION_MANAGE = "acc_battlepass_manage";
 
     static final String CONFIG_XP_PER_LOGIN = "olympus.battlepass.xp_per_login";
     static final String CONFIG_XP_PER_HOUR = "olympus.battlepass.xp_per_hour";
     static final int DEFAULT_XP_PER_LOGIN = 100;
     static final int DEFAULT_XP_PER_HOUR = 60;
+
+    /* Every chat line asks which tasks are running: the season is re-read at most this often. */
+    private static final long TRACKED_SEASON_MS = 30_000;
 
     private static volatile BattlePassManager instance;
 
@@ -53,7 +65,21 @@ public class BattlePassManager {
         return current;
     }
 
+    private static final class TrackedSeason {
+        final BattlePassSeason season;
+        final long loadedAt;
+
+        TrackedSeason(BattlePassSeason season, long loadedAt) {
+            this.season = season;
+            this.loadedAt = loadedAt;
+        }
+    }
+
     private final ConcurrentHashMap<Integer, Long> sessionStarts = new ConcurrentHashMap<>();
+    /* Per online user, a copy of the task counters: a finished task stops writing to the database. */
+    private final ConcurrentHashMap<Integer, ConcurrentHashMap<Integer, Integer>> taskCounters = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Integer, Set<Integer>> visitedRooms = new ConcurrentHashMap<>();
+    private volatile TrackedSeason trackedSeason;
 
     public int getXpPerLogin() {
         return Emulator.getConfig().getInt(CONFIG_XP_PER_LOGIN, DEFAULT_XP_PER_LOGIN);
@@ -97,6 +123,9 @@ public class BattlePassManager {
 
     public void onDisconnect(Habbo habbo) {
         int userId = habbo.getHabboInfo().getId();
+        taskCounters.remove(userId);
+        visitedRooms.remove(userId);
+
         Long start = sessionStarts.remove(userId);
         if (start == null) return;
 
@@ -119,33 +148,144 @@ public class BattlePassManager {
         }
     }
 
+    /* The same room entered twice in a session counts once, or walking in and out would finish the task. */
+    public void onRoomEntered(Habbo habbo, int roomId) {
+        if (habbo == null) return;
+
+        Set<Integer> rooms = visitedRooms.computeIfAbsent(habbo.getHabboInfo().getId(), id -> ConcurrentHashMap.newKeySet());
+
+        if (rooms.add(roomId)) trackTask(habbo, BattlePassTask.VISIT_ROOMS, 1);
+    }
+
+    /** Adds to the counter of every running task of this type, up to its last goal. */
+    public void trackTask(Habbo habbo, String type, int amount) {
+        if (habbo == null || amount <= 0 || !habbo.isOnline()) return;
+
+        BattlePassSeason season = trackedSeason();
+        if (season == null) return;
+
+        int userId = habbo.getHabboInfo().getId();
+
+        for (BattlePassTask task : season.getTasks()) {
+            if (!task.getType().equals(type)) continue;
+
+            int goal = task.maxGoal();
+            ConcurrentHashMap<Integer, Integer> counters = taskCounters(userId);
+            int current = counters.getOrDefault(task.getId(), 0);
+
+            if (current >= goal) continue;
+
+            if (storeTaskProgress(userId, task.getId(), amount, goal)) {
+                counters.put(task.getId(), Math.min(goal, current + amount));
+            }
+        }
+    }
+
+    private ConcurrentHashMap<Integer, Integer> taskCounters(int userId) {
+        ConcurrentHashMap<Integer, Integer> counters = taskCounters.get(userId);
+        if (counters != null) return counters;
+
+        ConcurrentHashMap<Integer, Integer> loaded = new ConcurrentHashMap<>();
+
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT `task_id`, `progress` FROM `olympus_battlepass_task_progress` WHERE `user_id` = ?")) {
+            statement.setInt(1, userId);
+
+            try (ResultSet set = statement.executeQuery()) {
+                while (set.next()) loaded.put(set.getInt("task_id"), set.getInt("progress"));
+            }
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> could not load the Battle Pass task counters of user {}", userId, e);
+        }
+
+        ConcurrentHashMap<Integer, Integer> previous = taskCounters.putIfAbsent(userId, loaded);
+
+        return previous == null ? loaded : previous;
+    }
+
+    private boolean storeTaskProgress(int userId, int taskId, int amount, int goal) {
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "INSERT INTO `olympus_battlepass_task_progress` (`user_id`, `task_id`, `progress`) VALUES (?, ?, LEAST(?, ?)) "
+                             + "ON DUPLICATE KEY UPDATE `progress` = LEAST(`progress` + ?, ?)")) {
+            statement.setInt(1, userId);
+            statement.setInt(2, taskId);
+            statement.setInt(3, amount);
+            statement.setInt(4, goal);
+            statement.setInt(5, amount);
+            statement.setInt(6, goal);
+            statement.executeUpdate();
+            return true;
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> could not store the Battle Pass progress of user {} on task {}", userId, taskId, e);
+            return false;
+        }
+    }
+
+    private BattlePassSeason trackedSeason() {
+        TrackedSeason current = trackedSeason;
+        long now = System.currentTimeMillis();
+
+        if (current == null || now - current.loadedAt > TRACKED_SEASON_MS) {
+            current = new TrackedSeason(getActiveSeason(), now);
+            trackedSeason = current;
+        }
+
+        return current.season;
+    }
+
+    /* After an edit the task list, its goals and even the counters (a task that changed type) may differ. */
+    public void seasonsChanged() {
+        trackedSeason = null;
+        taskCounters.clear();
+    }
+
+    /* The premium track is a Habbo Club perk: the hotel has no other paid tier to hang it on. */
+    public boolean isPremium(Habbo habbo) {
+        return habbo.getHabboStats().hasActiveClub();
+    }
+
     public void sendState(Habbo habbo) {
         BattlePassSeason season = getActiveSeason();
 
         if (season == null) {
-            habbo.getClient().sendResponse(new BattlePassComposer(null, null, 0, 0, getXpPerLogin(), getXpPerHour()));
+            habbo.getClient().sendResponse(new BattlePassComposer(null, null, 0, 0, getXpPerLogin(), getXpPerHour(), false));
             return;
         }
 
         BattlePassProgress progress = getProgress(habbo.getHabboInfo().getId(), season.getId());
         int onlineSeconds = totalOnlineSeconds(habbo.getHabboInfo().getId(), progress);
 
-        habbo.getClient().sendResponse(new BattlePassComposer(season, progress, computeXp(progress.getLoginDays(), onlineSeconds), onlineSeconds, getXpPerLogin(), getXpPerHour()));
+        habbo.getClient().sendResponse(new BattlePassComposer(season, progress, totalXp(season, progress, onlineSeconds), onlineSeconds, getXpPerLogin(), getXpPerHour(), isPremium(habbo)));
+    }
+
+    public void sendAdmin(Habbo habbo, int result) {
+        habbo.getClient().sendResponse(new BattlePassAdminComposer(result, BattlePassStore.allSeasons()));
+    }
+
+    /* Answers an editor save: the fresh lists with the outcome, then the pass as the editor's own user sees it. */
+    public void finishEdit(Habbo habbo, boolean saved) {
+        if (saved) seasonsChanged();
+
+        sendAdmin(habbo, saved ? BattlePassAdminComposer.SAVED : BattlePassAdminComposer.REJECTED);
+        sendState(habbo);
     }
 
     /** Hands out the tier's reward when the user has reached it and never claimed it before. */
-    public boolean claim(Habbo habbo, int level) {
+    public boolean claim(Habbo habbo, int level, boolean premium) {
         BattlePassSeason season = getActiveSeason();
         if (season == null) return false;
 
-        BattlePassTier tier = season.getTier(level);
+        BattlePassTier tier = season.getTier(level, premium);
         if (tier == null) return false;
+        if (tier.isPremium() && !isPremium(habbo)) return false;
 
         int userId = habbo.getHabboInfo().getId();
         BattlePassProgress progress = getProgress(userId, season.getId());
 
         if (progress.hasClaimed(tier.getId())) return false;
-        if (computeXp(progress.getLoginDays(), totalOnlineSeconds(userId, progress)) < tier.getXpRequired()) return false;
+        if (totalXp(season, progress, totalOnlineSeconds(userId, progress)) < tier.getXpRequired()) return false;
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
              PreparedStatement statement = connection.prepareStatement(
@@ -201,6 +341,10 @@ public class BattlePassManager {
         return loginDays * getXpPerLogin() + (int) ((long) onlineSeconds * getXpPerHour() / 3600L);
     }
 
+    private int totalXp(BattlePassSeason season, BattlePassProgress progress, int onlineSeconds) {
+        return computeXp(progress.getLoginDays(), onlineSeconds) + progress.getTaskXp(season);
+    }
+
     private int totalOnlineSeconds(int userId, BattlePassProgress progress) {
         Long start = sessionStarts.get(userId);
         int live = start == null ? 0 : (int) Math.max(0, (System.currentTimeMillis() - start) / 1000);
@@ -209,53 +353,14 @@ public class BattlePassManager {
     }
 
     public BattlePassSeason getActiveSeason() {
-        int now = Emulator.getIntUnixTimestamp();
-
-        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
-            int id;
-            String name;
-            int startsAt;
-            int endsAt;
-
-            try (PreparedStatement statement = connection.prepareStatement(
-                    "SELECT `id`, `name`, `starts_at`, `ends_at` FROM `olympus_battlepass_seasons` WHERE `starts_at` <= ? AND `ends_at` > ? ORDER BY `starts_at` DESC LIMIT 1")) {
-                statement.setInt(1, now);
-                statement.setInt(2, now);
-
-                try (ResultSet set = statement.executeQuery()) {
-                    if (!set.next()) return null;
-
-                    id = set.getInt("id");
-                    name = set.getString("name");
-                    startsAt = set.getInt("starts_at");
-                    endsAt = set.getInt("ends_at");
-                }
-            }
-
-            List<BattlePassTier> tiers = new ArrayList<>();
-
-            try (PreparedStatement statement = connection.prepareStatement(
-                    "SELECT `id`, `level`, `xp_required`, `reward_type`, `amount`, `points_type`, `data` FROM `olympus_battlepass_tiers` WHERE `season_id` = ? ORDER BY `level` ASC")) {
-                statement.setInt(1, id);
-
-                try (ResultSet set = statement.executeQuery()) {
-                    while (set.next()) {
-                        tiers.add(new BattlePassTier(set.getInt("id"), set.getInt("level"), set.getInt("xp_required"), set.getString("reward_type"), set.getInt("amount"), set.getInt("points_type"), set.getString("data")));
-                    }
-                }
-            }
-
-            return new BattlePassSeason(id, name, startsAt, endsAt, tiers);
-        } catch (SQLException e) {
-            LOGGER.error("Olympus UI -> could not load the Battle Pass season", e);
-            return null;
-        }
+        return BattlePassStore.activeSeason(Emulator.getIntUnixTimestamp());
     }
 
     private BattlePassProgress getProgress(int userId, int seasonId) {
         int loginDays = 0;
         int onlineSeconds = 0;
         Set<Integer> claimed = new HashSet<>();
+        Map<Integer, Integer> tasks = new HashMap<>();
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
             try (PreparedStatement statement = connection.prepareStatement(
@@ -282,10 +387,22 @@ public class BattlePassManager {
                     }
                 }
             }
+
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT p.`task_id`, p.`progress` FROM `olympus_battlepass_task_progress` p JOIN `olympus_battlepass_tasks` t ON t.`id` = p.`task_id` WHERE p.`user_id` = ? AND t.`season_id` = ?")) {
+                statement.setInt(1, userId);
+                statement.setInt(2, seasonId);
+
+                try (ResultSet set = statement.executeQuery()) {
+                    while (set.next()) {
+                        tasks.put(set.getInt("task_id"), set.getInt("progress"));
+                    }
+                }
+            }
         } catch (SQLException e) {
             LOGGER.error("Olympus UI -> could not load the Battle Pass progress of user {}", userId, e);
         }
 
-        return new BattlePassProgress(loginDays, onlineSeconds, claimed);
+        return new BattlePassProgress(loginDays, onlineSeconds, claimed, tasks);
     }
 }
