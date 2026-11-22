@@ -7,6 +7,7 @@ import com.eu.habbo.habbohotel.rooms.RoomChatType;
 import com.eu.habbo.habbohotel.users.Habbo;
 import com.eu.habbo.messages.PacketManager;
 import com.eu.habbo.messages.ServerMessage;
+import com.eu.habbo.messages.incoming.MessageHandler;
 import com.eu.habbo.networking.gameserver.GameServer;
 import com.eu.habbo.plugin.EventHandler;
 import com.eu.habbo.plugin.EventListener;
@@ -17,6 +18,7 @@ import com.eu.habbo.plugin.events.emulator.EmulatorStartShutdownEvent;
 import com.eu.habbo.plugin.events.emulator.OutgoingPacketEvent;
 import com.eu.habbo.plugin.events.furniture.FurnitureBuildheightEvent;
 import com.eu.habbo.plugin.events.furniture.FurnitureMovedEvent;
+import com.eu.habbo.habbohotel.commands.CommandHandler;
 import com.eu.habbo.habbohotel.commands.EjectAllCommand;
 import com.eu.habbo.habbohotel.commands.PickallCommand;
 import com.eu.habbo.plugin.events.furniture.FurniturePickedUpEvent;
@@ -81,6 +83,9 @@ import com.myares.olympus.discord.DiscordStatusRequestEvent;
 import com.myares.olympus.discord.DiscordUnlinkEvent;
 import com.myares.olympus.emustats.EmuStats;
 import com.myares.olympus.emustats.EmuStatsRequestEvent;
+import com.myares.olympus.snowwar.SnowWarManager;
+import com.myares.olympus.snowwar.SnowWarPackets;
+import com.myares.olympus.snowwar.SnowWarSaveCommand;
 import com.myares.olympus.friends.ConsoleTypingEvent;
 import com.myares.olympus.friends.MarkConsoleReadEvent;
 import com.myares.olympus.friends.RequestFriendRoomsEvent;
@@ -172,6 +177,8 @@ import com.myares.olympus.wheel.WheelOpenEvent;
 import com.myares.olympus.wheel.WheelSpinEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.util.Map;
 
 public class OlympusUiPlugin extends HabboPlugin implements EventListener {
     private static final Logger LOGGER = LoggerFactory.getLogger(OlympusUiPlugin.class);
@@ -400,6 +407,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             WheelManager.get().forget(event.habbo.getHabboInfo().getId());
             BattlePassManager.get().onDisconnect(event.habbo);
             RoomQueue.leave(event.habbo, false);
+            SnowWarManager.getInstance().onDisconnect(event.habbo);
             RoomQueue.onSlotFreed(event.habbo.getHabboInfo().getCurrentRoom());
         }
     }
@@ -531,6 +539,11 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, CustomBadges.DELETE, CustomBadgeDeleteEvent.class);
             PacketOverrides.replaceHandler(packets, CustomBadges.REQUEST_TEXTS, CustomBadgeTextsRequestEvent.class);
             PacketOverrides.replaceHandler(packets, Credits.RESPONSE, CreditsResponseEvent.class);
+            for (Map.Entry<Integer, Class<? extends MessageHandler>> handler : SnowWarPackets.handlers().entrySet()) {
+                PacketOverrides.replaceHandler(packets, handler.getKey(), handler.getValue());
+            }
+            CommandHandler.addCommand(new SnowWarSaveCommand());
+            LOGGER.info("Olympus UI -> SnowStorm: {} packet handlers registered.", SnowWarPackets.handlers().size());
 
             LOGGER.info("Olympus UI -> packets {}, {} and {}-{} registered, 8 stock handlers replaced.", REQUEST_FRIEND_ROOMS, DELETE_INVENTORY_ITEMS, MentionManager.REQUEST_MENTIONS, MentionManager.DELETE_MENTION);
         } catch (Exception e) {
