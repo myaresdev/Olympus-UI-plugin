@@ -91,6 +91,7 @@ import com.myares.olympus.friends.MarkConsoleReadEvent;
 import com.myares.olympus.friends.RequestFriendRoomsEvent;
 import com.myares.olympus.friends.RequestInitFriendsWithLookEvent;
 import com.myares.olympus.friends.SearchUserWithLookEvent;
+import com.myares.olympus.habbicons.UseHabbiconEvent;
 import com.myares.olympus.hotelview.HotelViewLanding;
 import com.myares.olympus.hotelview.HotelViewLandingRequestEvent;
 import com.myares.olympus.hotelview.HotelViewLandingResetVotesEvent;
@@ -542,6 +543,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, Prefixes.DELETE_PREFIX, DeletePrefixEvent.class);
             PacketOverrides.replaceHandler(packets, Prefixes.PURCHASE_PREFIX, PurchasePrefixEvent.class);
             PacketOverrides.replaceHandler(packets, Prefixes.PURCHASE_CATALOG_PREFIX, PurchaseCatalogPrefixEvent.class);
+            PacketOverrides.replaceHandler(packets, UseHabbiconEvent.HEADER, UseHabbiconEvent.class);
             PacketOverrides.replaceHandler(packets, InfostandDecoration.SAVE_DECORATION, SaveInfostandDecorationEvent.class);
             PacketOverrides.replaceHandler(packets, CustomBadges.REQUEST_LIST, CustomBadgesRequestEvent.class);
             PacketOverrides.replaceHandler(packets, CustomBadges.SAVE, CustomBadgeSaveEvent.class);
