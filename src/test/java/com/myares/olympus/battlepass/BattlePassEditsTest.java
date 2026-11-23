@@ -125,4 +125,23 @@ public class BattlePassEditsTest {
 
         assertNull(BattlePassEdits.task(0, BattlePassTask.CHAT, "Chatta", "", levels(tooMany)));
     }
+
+    @Test
+    public void refusesNumbersAboveTheCeilings() {
+        int over = BattlePassEdits.MAX_NUMBER + 1;
+
+        assertNotNull(BattlePassEdits.tier(0, 1, false, BattlePassEdits.MAX_NUMBER, BattlePassTier.REWARD_CREDITS, BattlePassEdits.MAX_NUMBER, 0, ""));
+        assertNull(BattlePassEdits.tier(0, 1, false, over, BattlePassTier.REWARD_CREDITS, 1, 0, ""));
+        assertNull(BattlePassEdits.tier(0, 1, false, 0, BattlePassTier.REWARD_CREDITS, over, 0, ""));
+        assertNotNull(BattlePassEdits.tier(0, 1, false, 0, BattlePassTier.REWARD_FURNI, BattlePassEdits.MAX_FURNI_AMOUNT, 0, "throne"));
+        assertNull(BattlePassEdits.tier(0, 1, false, 0, BattlePassTier.REWARD_FURNI, BattlePassEdits.MAX_FURNI_AMOUNT + 1, 0, "throne"));
+        assertNull(BattlePassEdits.task(0, BattlePassTask.CHAT, "Chat", "", levels(over, 10)));
+        assertNull(BattlePassEdits.task(0, BattlePassTask.CHAT, "Chat", "", levels(5, over)));
+    }
+
+    @Test
+    public void refusesTheSameIdTwiceButAnyNumberOfNewRows() {
+        assertTrue(BattlePassEdits.distinctIds(Arrays.asList(0, 0, 3, 4)));
+        assertFalse(BattlePassEdits.distinctIds(Arrays.asList(3, 0, 3)));
+    }
 }

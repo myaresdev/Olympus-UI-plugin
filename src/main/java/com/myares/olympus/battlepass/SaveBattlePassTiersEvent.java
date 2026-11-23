@@ -1,5 +1,6 @@
 package com.myares.olympus.battlepass;
 
+import com.eu.habbo.Emulator;
 import com.eu.habbo.habbohotel.users.Habbo;
 import com.eu.habbo.messages.incoming.MessageHandler;
 
@@ -20,7 +21,10 @@ public class SaveBattlePassTiersEvent extends MessageHandler {
 
         int seasonId = this.packet.readInt();
         int count = this.packet.readInt();
-        if (count < 0 || count > BattlePassEdits.MAX_TIERS) return;
+        if (count < 0 || count > BattlePassEdits.MAX_TIERS) {
+            BattlePassManager.get().finishEdit(habbo, false);
+            return;
+        }
 
         List<BattlePassEdits.Tier> edits = new ArrayList<>();
         boolean valid = true;
@@ -41,6 +45,19 @@ public class SaveBattlePassTiersEvent extends MessageHandler {
             else edits.add(edit);
         }
 
-        BattlePassManager.get().finishEdit(habbo, valid && BattlePassEdits.distinctSlots(edits) && BattlePassStore.saveTiers(seasonId, edits));
+        BattlePassManager.get().finishEdit(habbo, valid && storable(edits) && BattlePassStore.saveTiers(seasonId, edits));
+    }
+
+    private static boolean storable(List<BattlePassEdits.Tier> edits) {
+        List<Integer> ids = new ArrayList<>();
+
+        for (BattlePassEdits.Tier edit : edits) {
+            ids.add(edit.id);
+
+            // The claim is recorded before the reward is handed out: a furni nobody can receive would be lost for good.
+            if (BattlePassTier.REWARD_FURNI.equals(edit.rewardType) && Emulator.getGameEnvironment().getItemManager().getItem(edit.data) == null) return false;
+        }
+
+        return BattlePassEdits.distinctSlots(edits) && BattlePassEdits.distinctIds(ids);
     }
 }

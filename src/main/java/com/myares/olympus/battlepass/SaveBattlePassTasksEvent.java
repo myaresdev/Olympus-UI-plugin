@@ -20,9 +20,13 @@ public class SaveBattlePassTasksEvent extends MessageHandler {
 
         int seasonId = this.packet.readInt();
         int count = this.packet.readInt();
-        if (count < 0 || count > BattlePassEdits.MAX_TASKS) return;
+        if (count < 0 || count > BattlePassEdits.MAX_TASKS) {
+            BattlePassManager.get().finishEdit(habbo, false);
+            return;
+        }
 
         List<BattlePassEdits.Task> edits = new ArrayList<>();
+        List<Integer> ids = new ArrayList<>();
         boolean valid = true;
 
         for (int i = 0; i < count; i++) {
@@ -31,7 +35,10 @@ public class SaveBattlePassTasksEvent extends MessageHandler {
             String title = this.packet.readString();
             String description = this.packet.readString();
             int levelCount = this.packet.readInt();
-            if (levelCount < 0 || levelCount > BattlePassEdits.MAX_TASK_LEVELS) return;
+            if (levelCount < 0 || levelCount > BattlePassEdits.MAX_TASK_LEVELS) {
+                BattlePassManager.get().finishEdit(habbo, false);
+                return;
+            }
 
             List<BattlePassTask.Level> levels = new ArrayList<>();
 
@@ -44,10 +51,14 @@ public class SaveBattlePassTasksEvent extends MessageHandler {
 
             BattlePassEdits.Task edit = BattlePassEdits.task(id, type, title, description, levels);
 
-            if (edit == null) valid = false;
-            else edits.add(edit);
+            if (edit == null) {
+                valid = false;
+            } else {
+                edits.add(edit);
+                ids.add(edit.id);
+            }
         }
 
-        BattlePassManager.get().finishEdit(habbo, valid && BattlePassStore.saveTasks(seasonId, edits));
+        BattlePassManager.get().finishEdit(habbo, valid && BattlePassEdits.distinctIds(ids) && BattlePassStore.saveTasks(seasonId, edits));
     }
 }

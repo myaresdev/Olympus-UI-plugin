@@ -51,11 +51,11 @@ public final class BattlePassMigration {
             boolean tasksCreated = !SchemaSupport.tableExists(connection, TASKS_TABLE);
 
             createTables(connection);
+            seedSettings(connection);
+            // Before the table upgrade: a failure there must not leave the hotel without the permission column.
+            addPermission(connection);
 
             boolean premiumAdded = upgradeTables(connection);
-
-            seedSettings(connection);
-            addPermission(connection);
 
             if (!hasSeason(connection)) {
                 seedFirstSeason(connection);

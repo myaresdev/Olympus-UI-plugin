@@ -16,6 +16,10 @@ public final class BattlePassEdits {
     public static final int MAX_TASKS = 40;
     public static final int MAX_TASK_LEVELS = 10;
 
+    /* Ceilings keep the XP sums inside an int and a furni reward from creating items without end. */
+    static final int MAX_NUMBER = 1_000_000;
+    static final int MAX_FURNI_AMOUNT = 50;
+
     static final int NAME_LENGTH = 64;
     static final int TEXT_LENGTH = 255;
 
@@ -92,6 +96,8 @@ public final class BattlePassEdits {
 
     public static Tier tier(int id, int level, boolean premium, int xpRequired, String rewardType, int amount, int pointsType, String data) {
         if (level < 1 || xpRequired < 0 || amount < 0 || pointsType < 0 || !BattlePassTier.REWARD_TYPES.contains(rewardType)) return null;
+        if (xpRequired > MAX_NUMBER || amount > MAX_NUMBER) return null;
+        if (BattlePassTier.REWARD_FURNI.equals(rewardType) && amount > MAX_FURNI_AMOUNT) return null;
 
         boolean named = BattlePassTier.REWARD_BADGE.equals(rewardType) || BattlePassTier.REWARD_FURNI.equals(rewardType);
         String cleanData = clip(data, NAME_LENGTH);
@@ -120,6 +126,17 @@ public final class BattlePassEdits {
         return true;
     }
 
+    /* An id names the row to update: twice in one list, the second edit would silently replace the first. */
+    public static boolean distinctIds(List<Integer> ids) {
+        Set<Integer> seen = new HashSet<>();
+
+        for (int id : ids) {
+            if (id > 0 && !seen.add(id)) return false;
+        }
+
+        return true;
+    }
+
     public static Task task(int id, String type, String title, String description, List<BattlePassTask.Level> levels) {
         String cleanTitle = clip(title, NAME_LENGTH);
 
@@ -131,7 +148,7 @@ public final class BattlePassEdits {
         int previousGoal = 0;
 
         for (BattlePassTask.Level level : sorted) {
-            if (level.goal <= previousGoal || level.points < 0) return null;
+            if (level.goal <= previousGoal || level.goal > MAX_NUMBER || level.points < 0 || level.points > MAX_NUMBER) return null;
 
             previousGoal = level.goal;
         }
