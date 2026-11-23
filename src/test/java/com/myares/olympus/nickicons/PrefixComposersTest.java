@@ -105,7 +105,7 @@ public class PrefixComposersTest {
                 new NickIcons.CatalogIcon(1, "1", "Stella", 250, 0),
                 new NickIcons.CatalogIcon(4, "4", "Corona", 500, 0));
         NickIcons.UserIcons user = new NickIcons.UserIcons(new HashSet<>(Collections.singletonList(4)), 4, "prefix-icon-name");
-        PrefixPricing pricing = new PrefixPricing(15, 60, 1, 3, 500, 0, 2, 250, 5);
+        PrefixPricing pricing = new PrefixPricing(15, 60, 3, 500, 0, 2, 250, 5);
         List<Prefixes.CatalogPrefix> offers = Arrays.asList(
                 new Prefixes.CatalogPrefix(1, "Rookie", "Rookie", "#4CAF50", "", "", "", 150, 0),
                 new Prefixes.CatalogPrefix(2, "VIP", "VIP", "#FFC107", "", "gold", "", 600, 0));

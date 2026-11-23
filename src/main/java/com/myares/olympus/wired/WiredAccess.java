@@ -16,10 +16,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Who may open the Wired Creator Tools in a room. The tools are a staff feature: only the rank
- * named by {@code olympus.wired.rank_name} (default Founder) gets them, in every room and with
- * every permission. The per-room masks of Polaris' RoomWiredAccessService are kept in a plugin
- * table (and still saved) for the day the tools open up to other groups; today they are not consulted.
+ * Who may open the Wired Creator Tools in a room. The tools are a staff feature: only the ranks
+ * holding {@link #PERMISSION_TOOLS} get them, in every room and with every permission. The
+ * per-room masks of Polaris' RoomWiredAccessService are kept in a plugin table (and still saved)
+ * for the day the tools open up to other groups; today they are not consulted.
  */
 public final class WiredAccess {
     private static final Logger LOGGER = LoggerFactory.getLogger(WiredAccess.class);
@@ -36,8 +36,7 @@ public final class WiredAccess {
     private static final int ALLOWED_MODIFY_MASK = USERS_WITH_RIGHTS | GROUP_MEMBERS | GROUP_ADMINS;
 
     public static final String TABLE = "olympus_wired_room_settings";
-    static final String RANK_SETTING = "olympus.wired.rank_name";
-    static final String DEFAULT_RANK = "Founder";
+    public static final String PERMISSION_TOOLS = "acc_wired_tools";
 
     /* room id -> { inspectMask, modifyMask }; absent = not loaded yet. */
     private static final Map<Integer, int[]> MASKS = new ConcurrentHashMap<>();
@@ -71,17 +70,8 @@ public final class WiredAccess {
         return masks(room)[1];
     }
 
-    public static boolean hasToolsRank(Habbo habbo) {
-        if (habbo == null || habbo.getHabboInfo() == null || habbo.getHabboInfo().getRank() == null) return false;
-
-        String required = Emulator.getConfig().getValue(RANK_SETTING, DEFAULT_RANK);
-        String rankName = habbo.getHabboInfo().getRank().getName();
-
-        return rankName != null && required != null && rankName.trim().equalsIgnoreCase(required.trim());
-    }
-
     public static boolean canManage(Room room, Habbo habbo) {
-        return room != null && hasToolsRank(habbo);
+        return room != null && habbo != null && habbo.hasPermission(PERMISSION_TOOLS);
     }
 
     public static boolean canInspect(Room room, Habbo habbo) {

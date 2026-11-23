@@ -41,6 +41,8 @@ public final class Prefixes {
     public static final String CATALOG_TABLE = "olympus_prefixes_catalog";
     public static final String OWNED_TABLE = "olympus_users_prefixes";
 
+    public static final String PERMISSION_CUSTOM = "acc_prefix_custom";
+
     private static final String OWNED_COLUMNS = "id, text, color, icon, effect, font, display_name, catalog_prefix_id, is_custom, points, points_type, active";
 
     private static volatile Map<Integer, CatalogPrefix> catalog = Collections.emptyMap();
@@ -251,7 +253,7 @@ public final class Prefixes {
 
         try {
             PrefixPricing pricing = pricing();
-            if (habbo.getHabboInfo().getRank().getId() < pricing.minRank) {
+            if (!habbo.hasPermission(PERMISSION_CUSTOM)) {
                 NickIcons.fail(habbo, "Il tuo rango non può creare prefissi personalizzati.");
                 return;
             }

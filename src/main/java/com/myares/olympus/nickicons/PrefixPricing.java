@@ -10,7 +10,6 @@ import java.util.Map;
 public final class PrefixPricing {
     public static final String MAX_LENGTH_KEY = "olympus.prefix.max.length";
     public static final String MAX_OWNED_KEY = "olympus.prefix.max.owned";
-    public static final String MIN_RANK_KEY = "olympus.prefix.min.rank";
     public static final String CREDITS_KEY = "olympus.prefix.price.credits";
     public static final String POINTS_KEY = "olympus.prefix.price.points";
     public static final String POINTS_TYPE_KEY = "olympus.prefix.price.points.type";
@@ -23,7 +22,6 @@ public final class PrefixPricing {
     static final String[][] DEFAULTS = {
             {MAX_LENGTH_KEY, "15"},
             {MAX_OWNED_KEY, "60"},
-            {MIN_RANK_KEY, "1"},
             {CREDITS_KEY, "0"},
             {POINTS_KEY, "500"},
             {POINTS_TYPE_KEY, "0"},
@@ -35,7 +33,6 @@ public final class PrefixPricing {
 
     public final int maxLength;
     public final int maxOwned;
-    public final int minRank;
     public final int credits;
     public final int points;
     public final int pointsType;
@@ -43,10 +40,9 @@ public final class PrefixPricing {
     public final int fontPoints;
     public final int fontPointsType;
 
-    PrefixPricing(int maxLength, int maxOwned, int minRank, int credits, int points, int pointsType, int fontCredits, int fontPoints, int fontPointsType) {
+    PrefixPricing(int maxLength, int maxOwned, int credits, int points, int pointsType, int fontCredits, int fontPoints, int fontPointsType) {
         this.maxLength = Math.max(1, Math.min(maxLength, PrefixRules.MAX_TEXT_LENGTH));
         this.maxOwned = Math.max(0, maxOwned);
-        this.minRank = minRank;
         this.credits = Math.max(0, credits);
         this.points = Math.max(0, points);
         this.pointsType = pointsType;
@@ -59,7 +55,6 @@ public final class PrefixPricing {
         return new PrefixPricing(
                 config.getInt(MAX_LENGTH_KEY, 15),
                 config.getInt(MAX_OWNED_KEY, 60),
-                config.getInt(MIN_RANK_KEY, 1),
                 config.getInt(CREDITS_KEY, 0),
                 config.getInt(POINTS_KEY, 500),
                 config.getInt(POINTS_TYPE_KEY, 0),

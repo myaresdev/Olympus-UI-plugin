@@ -10,7 +10,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.myares.olympus.db.SchemaSupport;
-import com.myares.olympus.wired.WiredAccess;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,8 +32,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Hotel view landing page: background/edge artwork, up to five promo slots and the Hall of Fame.
  * Ported from Polaris-Emulator's HotelViewManager (PR #512) so Arcturus answers the same packets
- * Olympus-UI already speaks (9409-9414). Editing is reserved to the staff rank that owns the other
- * Olympus tools ({@link WiredAccess#hasToolsRank}).
+ * Olympus-UI already speaks (9409-9414). Editing is reserved to the ranks holding
+ * {@link #PERMISSION_EDIT}.
  */
 public final class HotelViewLanding {
     private static final Logger LOGGER = LoggerFactory.getLogger(HotelViewLanding.class);
@@ -45,6 +44,8 @@ public final class HotelViewLanding {
     public static final int LANDING_SAVE_SCENE = 9412;
     public static final int LANDING_VOTE = 9413;
     public static final int LANDING_RESET_VOTES = 9414;
+
+    public static final String PERMISSION_EDIT = "acc_hotelview_edit";
 
     public static final String SETTINGS_TABLE = "hotelview_landing_settings";
     public static final String SLOTS_TABLE = "hotelview_landing_slots";
@@ -221,11 +222,8 @@ public final class HotelViewLanding {
     private HotelViewLanding() {
     }
 
-    /* Administrators (rank 7+, as in Polaris) and the Olympus tools rank. */
     public static boolean canEdit(Habbo habbo) {
-        if (habbo == null || habbo.getHabboInfo() == null || habbo.getHabboInfo().getRank() == null) return false;
-
-        return habbo.getHabboInfo().getRank().getId() >= 7 || WiredAccess.hasToolsRank(habbo);
+        return habbo != null && habbo.hasPermission(PERMISSION_EDIT);
     }
 
     public static void migrate() {

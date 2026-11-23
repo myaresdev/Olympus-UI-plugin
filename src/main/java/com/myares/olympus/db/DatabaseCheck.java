@@ -18,6 +18,7 @@ import com.myares.olympus.nickicons.NickIcons;
 import com.myares.olympus.nickicons.Prefixes;
 import com.myares.olympus.permissions.HandItemPermissionMigration;
 import com.myares.olympus.permissions.HousekeepingPermissionMigration;
+import com.myares.olympus.permissions.RankGatePermissionMigration;
 import com.myares.olympus.profile.ProfilePrefs;
 import com.myares.olympus.profile.UserBlocks;
 import com.myares.olympus.rooms.style.FurniStyleMigration;
@@ -116,6 +117,8 @@ public final class DatabaseCheck {
                 .column(PERMISSIONS_TABLE, HousekeepingPermissionMigration.COLUMN));
         list.add(new Feature("hand item command", HandItemPermissionMigration::run)
                 .column(PERMISSIONS_TABLE, HandItemPermissionMigration.COLUMN));
+        list.add(new Feature("rank gate permissions", RankGatePermissionMigration::run)
+                .columns(PERMISSIONS_TABLE, RankGatePermissionMigration.COLUMNS));
         list.add(new Feature("mentions", MentionSchemaMigration::run)
                 .tables(MentionSchemaMigration.TABLE)
                 .columns(MentionSchemaMigration.SETTINGS_TABLE, MentionSchemaMigration.SETTINGS_COLUMNS));

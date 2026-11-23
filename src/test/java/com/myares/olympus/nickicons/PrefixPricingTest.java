@@ -9,7 +9,7 @@ import static org.junit.Assert.assertTrue;
 
 public class PrefixPricingTest {
     private static PrefixPricing pricing(int credits, int points, int pointsType, int fontCredits, int fontPoints, int fontPointsType) {
-        return new PrefixPricing(15, 60, 1, credits, points, pointsType, fontCredits, fontPoints, fontPointsType);
+        return new PrefixPricing(15, 60, credits, points, pointsType, fontCredits, fontPoints, fontPointsType);
     }
 
     @Test
@@ -50,7 +50,7 @@ public class PrefixPricingTest {
 
     @Test
     public void clampsTheLimitsAndIgnoresNegativePrices() {
-        PrefixPricing pricing = new PrefixPricing(500, -3, 1, -10, -20, 0, -1, -2, 0);
+        PrefixPricing pricing = new PrefixPricing(500, -3, -10, -20, 0, -1, -2, 0);
 
         assertEquals(PrefixRules.MAX_TEXT_LENGTH, pricing.maxLength);
         assertEquals(0, pricing.maxOwned);
@@ -58,7 +58,7 @@ public class PrefixPricingTest {
         assertEquals(0, pricing.points);
         assertEquals(0, pricing.fontCredits);
         assertEquals(0, pricing.fontPoints);
-        assertEquals(1, new PrefixPricing(0, 60, 1, 0, 0, 0, 0, 0, 0).maxLength);
+        assertEquals(1, new PrefixPricing(0, 60, 0, 0, 0, 0, 0, 0).maxLength);
     }
 
     @Test
@@ -82,7 +82,7 @@ public class PrefixPricingTest {
 
     @Test
     public void seedsEveryKeyItReads() {
-        assertEquals(10, PrefixPricing.DEFAULTS.length);
+        assertEquals(9, PrefixPricing.DEFAULTS.length);
         for (String[] setting : PrefixPricing.DEFAULTS) {
             assertTrue(setting[0], setting[0].startsWith("olympus.prefix."));
         }
