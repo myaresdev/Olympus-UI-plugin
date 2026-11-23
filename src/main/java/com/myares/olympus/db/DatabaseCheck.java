@@ -1,6 +1,7 @@
 package com.myares.olympus.db;
 
 import com.eu.habbo.Emulator;
+import com.myares.olympus.badges.BadgeAdmin;
 import com.myares.olympus.battlepass.BattlePassManager;
 import com.myares.olympus.battlepass.BattlePassMigration;
 import com.myares.olympus.custombadges.CustomBadges;
@@ -159,6 +160,9 @@ public final class DatabaseCheck {
         list.add(new Feature("prefixes", Prefixes::migrate).tables(Prefixes.CATALOG_TABLE, Prefixes.OWNED_TABLE));
         list.add(new Feature("infostand decoration", InfostandDecoration::migrate).tables(InfostandDecoration.TABLE));
         list.add(new Feature("custom badges", CustomBadges::migrate).tables(CustomBadges.TABLE));
+        list.add(new Feature("badge manager", BadgeAdmin::migrate)
+                .tables(BadgeAdmin.TABLE)
+                .column(PERMISSIONS_TABLE, BadgeAdmin.PERMISSION));
         list.add(new Feature("snowstorm", SnowWarMigration::run)
                 .tables(SnowWarMigration.TABLES)
                 .columns(PERMISSIONS_TABLE, SnowWarMigration.PERMISSIONS));

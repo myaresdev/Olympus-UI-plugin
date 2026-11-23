@@ -21,8 +21,8 @@ import java.util.Set;
  * Badge leaderboard (9370 both ways): total badges, achievement level and one board per rarity tier,
  * built from {@code users_badges} / {@code users_settings} and cached for a few minutes. Rarity tiers
  * by owner count: unique = 1, then mythical / legendary / epic / rare up to the configured maximums,
- * common beyond. Ranks only players that still exist, since {@code users_badges} keeps rows of
- * deleted accounts.
+ * common beyond; a rarity the staff picked in the badge manager wins over the owner count. Ranks only
+ * players that still exist, since {@code users_badges} keeps rows of deleted accounts.
  */
 public final class BadgeLeaderboard {
     private static final Logger LOGGER = LoggerFactory.getLogger(BadgeLeaderboard.class);
@@ -174,16 +174,22 @@ public final class BadgeLeaderboard {
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
             List<Stat> badgeStats = new ArrayList<>();
             Map<String, String> rarityByCode = new HashMap<>();
+            Map<String, String> manual = BadgeAdmin.manualRarities();
 
             try (Statement statement = connection.createStatement();
                  ResultSet set = statement.executeQuery("SELECT badge_code, COUNT(DISTINCT user_id) AS owner_count FROM users_badges WHERE badge_code <> '' GROUP BY badge_code")) {
                 while (set.next()) {
                     String code = set.getString("badge_code");
                     int owners = set.getInt("owner_count");
-                    String rarity = rarityFor(owners);
+                    String rarity = manual.getOrDefault(code, rarityFor(owners));
                     rarityByCode.put(code, rarity);
                     badgeStats.add(new Stat(code, owners, rarity));
                 }
+            }
+
+            /* A badge nobody owns yet still shows the rarity the staff gave it. */
+            for (Map.Entry<String, String> picked : manual.entrySet()) {
+                if (!rarityByCode.containsKey(picked.getKey())) badgeStats.add(new Stat(picked.getKey(), 0, picked.getValue()));
             }
 
             Map<Integer, Integer> totalBadges = new HashMap<>();

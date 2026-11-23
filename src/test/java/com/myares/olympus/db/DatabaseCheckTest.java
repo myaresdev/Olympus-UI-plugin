@@ -94,6 +94,6 @@ public class DatabaseCheckTest {
 
         for (DatabaseCheck.Feature feature : features) assertTrue(feature.name(), names.add(feature.name()));
 
-        assertEquals(26, features.size());
+        assertEquals(27, features.size());
     }
 }

@@ -10,6 +10,6 @@ public class GetBadgeInfoEvent extends MessageHandler {
         if (badgeCode == null || badgeCode.isEmpty()) return;
 
         int owners = BadgeInfo.countOwners(badgeCode);
-        this.client.sendResponse(new BadgeInfoComposer(badgeCode, owners, BadgeInfo.rarityOf(owners)));
+        this.client.sendResponse(new BadgeInfoComposer(badgeCode, owners, BadgeInfo.rarityOf(badgeCode, owners)));
     }
 }

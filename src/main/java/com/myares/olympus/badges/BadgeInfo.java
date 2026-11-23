@@ -13,6 +13,7 @@ import java.sql.SQLException;
  * Owner count and rarity of a badge (2895 in, 3228 out), shown by the badge display furni. The rarity
  * tiers follow the thresholds the official client advertises in {@code badge_leaderboard.info.rarity.*}:
  * unique = 1 owner, legendary up to 3, epic up to 10, rare up to 50, uncommon up to 200, common beyond.
+ * A rarity picked in the badge manager wins; its mythical tier has no id here and shows as legendary.
  */
 public final class BadgeInfo {
     private static final Logger LOGGER = LoggerFactory.getLogger(BadgeInfo.class);
@@ -42,6 +43,28 @@ public final class BadgeInfo {
         }
 
         return 0;
+    }
+
+    public static int rarityOf(String badgeCode, int ownerCount) {
+        String manual = BadgeAdmin.manualRarity(badgeCode);
+
+        return manual != null ? rarityId(manual) : rarityOf(ownerCount);
+    }
+
+    static int rarityId(String rarity) {
+        switch (rarity) {
+            case "unique":
+                return RARITY_UNIQUE;
+            case "mythical":
+            case "legendary":
+                return RARITY_LEGENDARY;
+            case "epic":
+                return RARITY_EPIC;
+            case "rare":
+                return RARITY_RARE;
+            default:
+                return RARITY_COMMON;
+        }
     }
 
     public static int rarityOf(int ownerCount) {

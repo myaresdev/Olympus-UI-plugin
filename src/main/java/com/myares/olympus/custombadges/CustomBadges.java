@@ -153,7 +153,7 @@ public final class CustomBadges {
         return Emulator.getConfig().getInt(CONFIG_CURRENCY, CURRENCY_CREDITS);
     }
 
-    static String directory() {
+    public static String directory() {
         return Emulator.getConfig().getValue(CONFIG_DIR, "");
     }
 
@@ -446,7 +446,7 @@ public final class CustomBadges {
         throw new IllegalStateException("could not allocate a unique custom badge id");
     }
 
-    static String sanitize(String value, int maxLength) {
+    public static String sanitize(String value, int maxLength) {
         if (value == null) return "";
 
         StringBuilder out = new StringBuilder(Math.min(value.length(), maxLength));
