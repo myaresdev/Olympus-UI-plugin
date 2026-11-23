@@ -11,6 +11,7 @@ import java.util.Set;
 /**
  * One counter per user and task; every level whose goal the counter has reached
  * pays its points, so the XP a task is worth is derived like the rest of the pass.
+ * LOGIN_DAYS and ONLINE_TIME have no counter of their own: see BattlePassProgress.
  */
 public class BattlePassTask {
     public static final String VISIT_ROOMS = "visit_rooms";
@@ -19,8 +20,17 @@ public class BattlePassTask {
     public static final String WAVE = "wave";
     public static final String RESPECT = "respect";
     public static final String PURCHASE = "purchase";
+    public static final String LOGIN_DAYS = "login_days";
+    public static final String ONLINE_TIME = "online_time";
+    public static final String ADD_FRIEND = "add_friend";
+    public static final String TRADE = "trade";
+    public static final String PHOTO = "photo";
+    public static final String VOTE_ROOM = "vote_room";
+    public static final String ACHIEVEMENT = "achievement";
+    /* The `type` column is VARCHAR(16): a longer name would be cut on save and never match again. */
     public static final Set<String> TYPES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            VISIT_ROOMS, CHAT, DANCE, WAVE, RESPECT, PURCHASE)));
+            VISIT_ROOMS, CHAT, DANCE, WAVE, RESPECT, PURCHASE,
+            LOGIN_DAYS, ONLINE_TIME, ADD_FRIEND, TRADE, PHOTO, VOTE_ROOM, ACHIEVEMENT)));
 
     public static final class Level {
         public final int goal;

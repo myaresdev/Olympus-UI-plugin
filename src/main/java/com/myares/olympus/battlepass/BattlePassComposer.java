@@ -69,7 +69,7 @@ public class BattlePassComposer extends MessageComposer {
             message.appendString(task.getType());
             message.appendString(task.getTitle());
             message.appendString(task.getDescription());
-            message.appendInt(Math.min(progress.getTaskProgress(task.getId()), task.maxGoal()));
+            message.appendInt(Math.min(progress.getTaskProgress(task, onlineSeconds), task.maxGoal()));
             message.appendInt(task.getLevels().size());
 
             for (BattlePassTask.Level level : task.getLevels()) {

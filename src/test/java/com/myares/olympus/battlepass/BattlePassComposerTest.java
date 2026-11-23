@@ -126,6 +126,47 @@ public class BattlePassComposerTest {
     }
 
     @Test
+    public void sendsTheSeasonCountersAsTheProgressOfTheirTasks() {
+        BattlePassSeason season = new BattlePassSeason(3, "Stagione 3", "", 1000, 2000,
+                Collections.<BattlePassTier>emptyList(),
+                Arrays.asList(
+                        new BattlePassTask(31, BattlePassTask.LOGIN_DAYS, "Fedele", "",
+                                Collections.singletonList(new BattlePassTask.Level(7, 100))),
+                        new BattlePassTask(32, BattlePassTask.ONLINE_TIME, "Di casa", "",
+                                Arrays.asList(new BattlePassTask.Level(60, 50), new BattlePassTask.Level(90, 100)))));
+
+        ByteBuf buf = body(season, progress(0), 500, false);
+        try {
+            assertTrue(buf.readBoolean());
+            buf.readInt();
+            readString(buf);
+            readString(buf);
+            for (int i = 0; i < 6; i++) buf.readInt();
+            assertFalse(buf.readBoolean());
+            assertEquals(0, buf.readInt());
+            assertEquals(2, buf.readInt());
+
+            assertEquals(31, buf.readInt());
+            assertEquals(BattlePassTask.LOGIN_DAYS, readString(buf));
+            readString(buf);
+            readString(buf);
+            assertEquals(4, buf.readInt());
+            assertEquals(1, buf.readInt());
+            buf.readInt();
+            buf.readInt();
+
+            assertEquals(32, buf.readInt());
+            assertEquals(BattlePassTask.ONLINE_TIME, readString(buf));
+            readString(buf);
+            readString(buf);
+            // 7200 seconds are 120 minutes: never past the last goal.
+            assertEquals(90, buf.readInt());
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test
     public void keepsAPremiumTierLockedForWhoIsNotPremium() {
         ByteBuf buf = body(season(), progress(0), 500, false);
         try {

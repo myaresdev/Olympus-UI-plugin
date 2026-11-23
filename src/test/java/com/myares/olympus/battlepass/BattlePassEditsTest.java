@@ -109,6 +109,13 @@ public class BattlePassEditsTest {
     }
 
     @Test
+    public void acceptsEveryTypeTheServerCounts() {
+        for (String type : BattlePassTask.TYPES) {
+            assertNotNull(type, BattlePassEdits.task(0, type, "Compito", "", levels(1, 10)));
+        }
+    }
+
+    @Test
     public void refusesATaskNobodyCouldComplete() {
         assertNull(BattlePassEdits.task(0, "sleep", "Dormi", "", levels(1, 10)));
         assertNull(BattlePassEdits.task(0, BattlePassTask.CHAT, "  ", "", levels(1, 10)));

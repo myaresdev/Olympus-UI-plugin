@@ -25,10 +25,13 @@ import com.eu.habbo.habbohotel.commands.PickallCommand;
 import com.eu.habbo.plugin.events.furniture.FurniturePickedUpEvent;
 import com.eu.habbo.plugin.events.furniture.wired.WiredStackTriggeredEvent;
 import com.eu.habbo.plugin.events.rooms.RoomUnloadedEvent;
+import com.eu.habbo.plugin.events.rooms.UserVoteRoomEvent;
 import com.eu.habbo.plugin.events.support.SupportUserBannedEvent;
+import com.eu.habbo.plugin.events.trading.TradeConfirmEvent;
 import com.eu.habbo.plugin.events.users.UserCommandEvent;
 import com.eu.habbo.plugin.events.users.UserExecuteCommandEvent;
 import com.eu.habbo.plugin.events.users.UserPublishPictureEvent;
+import com.eu.habbo.plugin.events.users.UserPurchasePictureEvent;
 import com.eu.habbo.plugin.events.users.HabboAddedToRoomEvent;
 import com.eu.habbo.plugin.events.users.UserDisconnectEvent;
 import com.eu.habbo.plugin.events.users.UserExitRoomEvent;
@@ -40,7 +43,9 @@ import com.eu.habbo.plugin.events.users.UserRespectedEvent;
 import com.eu.habbo.plugin.events.users.UserRightsGivenEvent;
 import com.eu.habbo.plugin.events.users.UserRightsTakenEvent;
 import com.eu.habbo.plugin.events.users.UserTalkEvent;
+import com.eu.habbo.plugin.events.users.achievements.UserAchievementLeveledEvent;
 import com.eu.habbo.plugin.events.users.catalog.UserCatalogItemPurchasedEvent;
+import com.eu.habbo.plugin.events.users.friends.UserAcceptFriendRequestEvent;
 import com.myares.olympus.attachments.SaveVoiceMessageEvent;
 import com.myares.olympus.attachments.SendChatGifEvent;
 import com.myares.olympus.badges.BadgeInfo;
@@ -418,6 +423,44 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         if (event.isCancelled() || event.habbo == null) return;
 
         BattlePassManager.get().trackTask(event.habbo, BattlePassTask.PURCHASE, 1);
+    }
+
+    /* The emulator fires this for who accepts, and only while the other user is online. */
+    @EventHandler
+    public void onUserAcceptFriendRequest(UserAcceptFriendRequestEvent event) {
+        if (event.isCancelled()) return;
+
+        BattlePassManager.get().trackTask(event.habbo, BattlePassTask.ADD_FRIEND, 1);
+    }
+
+    /* Fired once both sides confirmed. A trade with nothing in it would finish the task for free. */
+    @EventHandler
+    public void onTradeConfirm(TradeConfirmEvent event) {
+        if (event.userOne.getItems().isEmpty() && event.userTwo.getItems().isEmpty()) return;
+
+        BattlePassManager.get().trackTask(event.userOne.getHabbo(), BattlePassTask.TRADE, 1);
+        BattlePassManager.get().trackTask(event.userTwo.getHabbo(), BattlePassTask.TRADE, 1);
+    }
+
+    @EventHandler
+    public void onUserPurchasePicture(UserPurchasePictureEvent event) {
+        if (event.isCancelled()) return;
+
+        BattlePassManager.get().trackTask(event.habbo, BattlePassTask.PHOTO, 1);
+    }
+
+    @EventHandler
+    public void onUserVoteRoom(UserVoteRoomEvent event) {
+        if (event.isCancelled()) return;
+
+        BattlePassManager.get().trackTask(event.habbo, BattlePassTask.VOTE_ROOM, 1);
+    }
+
+    @EventHandler
+    public void onUserAchievementLeveled(UserAchievementLeveledEvent event) {
+        if (event.isCancelled()) return;
+
+        BattlePassManager.get().trackTask(event.habbo, BattlePassTask.ACHIEVEMENT, 1);
     }
 
     @EventHandler

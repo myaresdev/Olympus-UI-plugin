@@ -342,7 +342,7 @@ public class BattlePassManager {
     }
 
     private int totalXp(BattlePassSeason season, BattlePassProgress progress, int onlineSeconds) {
-        return computeXp(progress.getLoginDays(), onlineSeconds) + progress.getTaskXp(season);
+        return computeXp(progress.getLoginDays(), onlineSeconds) + progress.getTaskXp(season, onlineSeconds);
     }
 
     private int totalOnlineSeconds(int userId, BattlePassProgress progress) {
