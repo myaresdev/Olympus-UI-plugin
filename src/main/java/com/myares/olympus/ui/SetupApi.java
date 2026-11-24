@@ -1,10 +1,12 @@
 package com.myares.olympus.ui;
 
 import com.eu.habbo.Emulator;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.myares.olympus.badges.BadgeAdmin;
 import com.myares.olympus.websocket.OriginWhitelist;
+import com.myares.olympus.websocket.WebSocketServer;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import io.netty.handler.codec.http.FullHttpRequest;
@@ -16,6 +18,7 @@ import io.netty.handler.codec.http.QueryStringDecoder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
@@ -23,10 +26,12 @@ import java.net.SocketAddress;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 /**
  * {@code /api/setup/*} and the two config files the UI loads at boot. Reads are open (the files
@@ -37,23 +42,28 @@ final class SetupApi {
     private static final int PROBE_TIMEOUT_MS = 3000;
     private static final int MAX_PASSWORD_FAILURES = 5;
     private static final long PASSWORD_LOCK_MS = 2 * 60 * 1000L;
+    /** Headers a proxy puts the visitor's address in; Cloudflare's own comes first because nothing in front of it can forge it. */
+    private static final String[] PROXY_IP_HEADERS = {"CF-Connecting-IP", "X-Real-IP", "X-Forwarded-For"};
+    private static final Pattern HEADER_NAME = Pattern.compile("[A-Za-z0-9-]{0,64}");
+    static final String INVALID_IP_HEADER = "invalid_ip_header";
+    static final String INVALID_PUBLIC_URL = "invalid_public_url";
 
     private final SetupStore store;
     private final SetupAuthorization authorization;
     private final Consumer<String> onHostConfigured;
-    private final AssetsFolder.BadgeSetting badgeSetting;
+    private final SetupSettings emulatorSettings;
     private volatile UiSettings settings;
     private volatile boolean tls;
     private final Map<String, long[]> passwordFailures = new ConcurrentHashMap<>();
 
     SetupApi(SetupStore store, SetupAuthorization authorization, UiSettings settings, boolean tls, Consumer<String> onHostConfigured,
-             AssetsFolder.BadgeSetting badgeSetting) {
+             SetupSettings emulatorSettings) {
         this.store = store;
         this.authorization = authorization;
         this.settings = settings;
         this.tls = tls;
         this.onHostConfigured = onHostConfigured;
-        this.badgeSetting = badgeSetting;
+        this.emulatorSettings = emulatorSettings;
     }
 
     void reload(UiSettings settings) {
@@ -61,8 +71,12 @@ final class SetupApi {
     }
 
     DiscoveredDefaults discover(FullHttpRequest request) {
+        return discover(request, settings.publicUrl);
+    }
+
+    private DiscoveredDefaults discover(FullHttpRequest request, String publicUrl) {
         UiSettings current = settings;
-        return DiscoveredDefaults.from(RequestOrigin.of(request.headers(), tls, current.port), current.publicUrl,
+        return DiscoveredDefaults.from(RequestOrigin.of(request.headers(), tls, current.port), publicUrl,
                 tls, current.wsPort, current.cameraUrl, siteOrigin(request), current.servesAssets());
     }
 
@@ -111,7 +125,10 @@ final class SetupApi {
             return authorized(request, remote) ? probe(request) : forbidden();
         }
         if (path.equals("/api/setup/assets-folder") && method.equals(HttpMethod.GET)) {
-            return authorized(request, remote) ? assetsFolder(request) : forbidden();
+            return authorized(request, remote) ? folderCheck(request, AssetsFolder.problem(dirParameter(request))) : forbidden();
+        }
+        if (path.equals("/api/setup/site-folder") && method.equals(HttpMethod.GET)) {
+            return authorized(request, remote) ? folderCheck(request, SiteFolder.problem(dirParameter(request))) : forbidden();
         }
         return HttpResponses.error(HttpResponseStatus.NOT_FOUND, "not_found");
     }
@@ -142,9 +159,30 @@ final class SetupApi {
         JsonObject assets = new JsonObject();
         assets.addProperty("present", current.assetsPresent());
         assets.addProperty("dir", current.servesAssets() ? current.assetsDir.getAbsolutePath() : null);
-        assets.addProperty("folder", current.servesAssets() ? current.assetsDir.getAbsolutePath() : AssetsFolder.of(badgeSetting.current()));
-        assets.addProperty("badges.usable", BadgeAdmin.isUsableDirectory(badgeSetting.current()));
+        String badgeDir = emulatorSettings.value(AssetsFolder.BADGES_KEY);
+        assets.addProperty("folder", current.servesAssets() ? current.assetsDir.getAbsolutePath() : AssetsFolder.of(badgeDir));
+        assets.addProperty("badges.usable", BadgeAdmin.isUsableDirectory(badgeDir));
         body.add("assets", assets);
+
+        /* A stock database carries the folders of the server it was exported from: not proposed unless it is here too. */
+        String cameraDir = emulatorSettings.value(UiSettings.CAMERA_DIR_KEY);
+        String siteDir = SiteFolder.of(cameraDir);
+        JsonObject site = new JsonObject();
+        site.addProperty("folder", siteDir != null && new File(siteDir).isDirectory() ? siteDir : null);
+        site.addProperty("usable", BadgeAdmin.isUsableDirectory(cameraDir));
+        body.add("site", site);
+
+        JsonArray seen = new JsonArray();
+        for (String header : PROXY_IP_HEADERS) {
+            if (request.headers().contains(header)) {
+                seen.add(header);
+            }
+        }
+        JsonObject proxy = new JsonObject();
+        proxy.addProperty("ip.header", emulatorSettings.value(WebSocketServer.IP_HEADER_KEY).trim());
+        proxy.add("ip.headers.seen", seen);
+        proxy.addProperty("public.url", current.publicUrl);
+        body.add("proxy", proxy);
 
         JsonObject ui = new JsonObject();
         ui.addProperty("dir", current.servesClient() ? current.uiDir.getAbsolutePath() : null);
@@ -251,6 +289,26 @@ final class SetupApi {
             return HttpResponses.error(HttpResponseStatus.BAD_REQUEST, "invalid_json");
         }
 
+        /* Everything is checked before anything is stored: a refused answer leaves the hotel as it was. */
+        Map<String, String> changes = new LinkedHashMap<>();
+        String publicUrl = settings.publicUrl;
+
+        JsonObject proxy = objectOrNull(body, "proxy");
+        if (proxy != null && proxy.has("ip.header")) {
+            String header = stringOrEmpty(proxy, "ip.header").trim();
+            if (!HEADER_NAME.matcher(header).matches()) {
+                return HttpResponses.error(HttpResponseStatus.BAD_REQUEST, INVALID_IP_HEADER);
+            }
+            changes.put(WebSocketServer.IP_HEADER_KEY, header);
+        }
+        if (proxy != null && proxy.has("public.url")) {
+            publicUrl = stringOrEmpty(proxy, "public.url").trim().replaceAll("/+$", "");
+            if (!publicUrl.isEmpty() && !publicUrl.startsWith("http://") && !publicUrl.startsWith("https://")) {
+                return HttpResponses.error(HttpResponseStatus.BAD_REQUEST, INVALID_PUBLIC_URL);
+            }
+            changes.put(UiSettings.PUBLIC_URL_KEY, publicUrl);
+        }
+
         JsonObject assets = objectOrNull(body, "assets");
         String assetsDir = assets == null ? "" : stringOrEmpty(assets, "dir").trim();
         if (!assetsDir.isEmpty()) {
@@ -258,10 +316,31 @@ final class SetupApi {
             if (problem != null) {
                 return HttpResponses.error(HttpResponseStatus.BAD_REQUEST, problem);
             }
+            changes.put(AssetsFolder.BADGES_KEY, AssetsFolder.badges(assetsDir));
+        }
+
+        JsonObject site = objectOrNull(body, "site");
+        String siteDir = site == null ? "" : stringOrEmpty(site, "dir").trim();
+        if (!siteDir.isEmpty()) {
+            String problem = SiteFolder.problem(siteDir);
+            if (problem != null) {
+                return HttpResponses.error(HttpResponseStatus.BAD_REQUEST, problem);
+            }
             try {
-                badgeSetting.store(AssetsFolder.badges(assetsDir));
+                SiteFolder.prepare(siteDir);
+            } catch (IOException e) {
+                LOGGER.error("Olympus UI -> could not create the user content folders below {}", siteDir, e);
+                return HttpResponses.error(HttpResponseStatus.BAD_REQUEST, SiteFolder.UNWRITABLE);
+            }
+            DiscoveredDefaults target = discover(request, publicUrl);
+            changes.putAll(SiteFolder.settings(siteDir, target.siteCameraUrl(), target.voiceUrl()));
+        }
+
+        if (!changes.isEmpty()) {
+            try {
+                emulatorSettings.store(changes);
             } catch (SQLException e) {
-                LOGGER.error("Olympus UI -> could not store the badge folder of {}", assetsDir, e);
+                LOGGER.error("Olympus UI -> could not store {}", changes.keySet(), e);
                 return HttpResponses.error(HttpResponseStatus.INTERNAL_SERVER_ERROR, "database_error");
             }
         }
@@ -276,8 +355,8 @@ final class SetupApi {
             return HttpResponses.error(HttpResponseStatus.INTERNAL_SERVER_ERROR, "write_failed");
         }
 
-        String site = siteOrigin(request);
-        onHostConfigured.accept(site.isEmpty() ? RequestOrigin.of(request.headers(), tls, settings.port).host : OriginWhitelist.hostOf(site));
+        String origin = siteOrigin(request);
+        onHostConfigured.accept(origin.isEmpty() ? RequestOrigin.of(request.headers(), tls, settings.port).host : OriginWhitelist.hostOf(origin));
         LOGGER.info("Olympus UI -> setup saved into {}", store.directory());
         return HttpResponses.ok("ok", true);
     }
@@ -320,12 +399,14 @@ final class SetupApi {
         return HttpResponses.json(HttpResponseStatus.OK, body);
     }
 
-    private static FullHttpResponse assetsFolder(FullHttpRequest request) {
+    private static String dirParameter(FullHttpRequest request) {
         List<String> dirs = new QueryStringDecoder(request.uri()).parameters().get("dir");
-        String dir = dirs == null || dirs.isEmpty() ? "" : dirs.get(0).trim();
-        String problem = AssetsFolder.problem(dir);
+        return dirs == null || dirs.isEmpty() ? "" : dirs.get(0).trim();
+    }
+
+    private static FullHttpResponse folderCheck(FullHttpRequest request, String problem) {
         JsonObject body = new JsonObject();
-        body.addProperty("dir", dir);
+        body.addProperty("dir", dirParameter(request));
         body.addProperty("ok", problem == null);
         if (problem != null) {
             body.addProperty("error", problem);

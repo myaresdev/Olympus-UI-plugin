@@ -2,7 +2,6 @@ package com.myares.olympus.ui;
 
 import com.eu.habbo.Emulator;
 import com.eu.habbo.core.ConfigurationManager;
-import com.myares.olympus.custombadges.CustomBadges;
 import com.myares.olympus.settings.SettingDefaults;
 import com.myares.olympus.websocket.OriginWhitelist;
 import com.myares.olympus.websocket.TlsContextLoader;
@@ -24,6 +23,7 @@ import java.io.File;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.Map;
 
 /**
  * Setup API plus the two client config files, served next to the emulator: the client itself and the
@@ -40,7 +40,7 @@ public final class UiHttpServer {
     private UiHttpHandler handler;
     private Runnable onWhitelistChanged = () -> { };
 
-    /** Called after {@code websockets.whitelist} grew, so the running websocket picks the new host up. */
+    /** Called after {@code websockets.whitelist} grew or the proxy header changed, so the running websocket picks it up. */
     public void onWhitelistChanged(Runnable callback) {
         this.onWhitelistChanged = callback;
     }
@@ -59,7 +59,7 @@ public final class UiHttpServer {
         SslContext tls = TlsContextLoader.load(new File(WebSocketServer.TLS_DIRECTORY_NAME));
         SetupAuthorization authorization = new SetupAuthorization();
         SetupStore store = new SetupStore(settings.configurationDir);
-        SetupApi api = new SetupApi(store, authorization, settings, tls != null, host -> allowOrigin(config, host), badgeSetting(config));
+        SetupApi api = new SetupApi(store, authorization, settings, tls != null, host -> allowOrigin(config, host), setupSettings(config));
         handler = new UiHttpHandler(api, settings);
         fileExecutors = new DefaultEventExecutorGroup(FILE_THREADS, new DefaultThreadFactory("olympus-ui-http"));
 
@@ -115,17 +115,21 @@ public final class UiHttpServer {
         handler = null;
     }
 
-    private static AssetsFolder.BadgeSetting badgeSetting(ConfigurationManager config) {
-        return new AssetsFolder.BadgeSetting() {
+    private SetupSettings setupSettings(ConfigurationManager config) {
+        return new SetupSettings() {
             @Override
-            public String current() {
-                return CustomBadges.directory();
+            public String value(String key) {
+                return config.getValue(key, "");
             }
 
             @Override
-            public void store(String directory) throws SQLException {
-                SettingDefaults.store(config, CustomBadges.CONFIG_DIR, directory);
-                LOGGER.info("Olympus UI -> {} = {}", CustomBadges.CONFIG_DIR, directory);
+            public void store(Map<String, String> values) throws SQLException {
+                for (Map.Entry<String, String> entry : values.entrySet()) {
+                    SettingDefaults.store(config, entry.getKey(), entry.getValue());
+                    LOGGER.info("Olympus UI -> {} = {}", entry.getKey(), entry.getValue());
+                }
+                reloadConfig(config);
+                onWhitelistChanged.run();
             }
         };
     }

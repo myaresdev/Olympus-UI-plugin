@@ -58,6 +58,16 @@ final class DiscoveredDefaults {
         return assetsBase + ASSETS_PATH;
     }
 
+    /** Where the website publishes the photos stored below its public folder. */
+    String siteCameraUrl() {
+        return siteUrl + USERCONTENT_PATH + "/camera/";
+    }
+
+    /** The client only plays voice messages whose address starts with this one. */
+    String voiceUrl() {
+        return baseUrl + USERCONTENT_PATH + "/voice/";
+    }
+
     Map<String, String> rendererValues() {
         Map<String, String> values = new LinkedHashMap<>();
         values.put("socket.url", socketUrl);
@@ -77,7 +87,7 @@ final class DiscoveredDefaults {
         values.put("url.prefix", siteUrl);
         values.put("camera.url", cameraUrl);
         values.put("thumbnails.url", cameraUrl + "/thumbnail/%thumbnail%.png");
-        values.put("chat.attachments.voice.url", baseUrl + USERCONTENT_PATH + "/voice/");
+        values.put("chat.attachments.voice.url", voiceUrl());
         return values;
     }
 

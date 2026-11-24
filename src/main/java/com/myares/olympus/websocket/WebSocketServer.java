@@ -30,6 +30,7 @@ public final class WebSocketServer {
     static final String HOST_KEY = "ws.nitro.host";
     public static final String PORT_KEY = "ws.nitro.port";
     public static final String WHITELIST_KEY = HandshakeGuardHandler.WHITELIST_KEY;
+    public static final String IP_HEADER_KEY = HandshakeGuardHandler.IP_HEADER_KEY;
     public static final String TLS_DIRECTORY_NAME = "ssl";
     private static final String DEFAULT_HOST = "0.0.0.0";
     private static final int DEFAULT_PORT = 2096;

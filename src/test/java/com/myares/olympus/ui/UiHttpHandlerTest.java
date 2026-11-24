@@ -22,6 +22,9 @@ import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -36,18 +39,38 @@ public class UiHttpHandlerTest {
 
     private File uiDir;
     private UiHttpHandler handler;
-    private String badgeFolder = "";
-    private final AssetsFolder.BadgeSetting badgeSetting = new AssetsFolder.BadgeSetting() {
+    private UiSettings settings;
+    private final Map<String, String> stored = new HashMap<>();
+    private boolean databaseDown;
+    /* Stands in for emulator_settings: a stored value reaches the running server the way a config reload does. */
+    private final SetupSettings emulatorSettings = new SetupSettings() {
         @Override
-        public String current() {
-            return badgeFolder;
+        public String value(String key) {
+            return stored.getOrDefault(key, "");
         }
 
         @Override
-        public void store(String directory) {
-            badgeFolder = directory;
+        public void store(Map<String, String> values) throws SQLException {
+            if (databaseDown) {
+                throw new SQLException("down");
+            }
+            stored.putAll(values);
+            handler.reload(new UiSettings(settings.enabled, settings.host, settings.port, settings.uiDir, settings.assetsDir, settings.configurationDir,
+                    stored.getOrDefault(UiSettings.PUBLIC_URL_KEY, settings.publicUrl), settings.wsPort,
+                    stored.getOrDefault(UiSettings.CAMERA_URL_KEY, settings.cameraUrl),
+                    storedDir(UiSettings.CAMERA_DIR_KEY, settings.cameraDir), storedDir(UiSettings.THUMBNAIL_DIR_KEY, settings.thumbnailDir),
+                    storedDir(UiSettings.VOICE_DIR_KEY, settings.voiceDir)));
         }
     };
+
+    private File storedDir(String key, File fallback) {
+        return stored.containsKey(key) ? new File(stored.get(key)) : fallback;
+    }
+
+    private void apiOnly() {
+        settings = new UiSettings(true, "0.0.0.0", 8088, null, null, temp.getRoot(), "", 2096, "", null, null, null);
+        handler = new UiHttpHandler(new SetupApi(new SetupStore(temp.getRoot()), new SetupAuthorization(TOKEN), settings, false, host -> { }, emulatorSettings), settings);
+    }
 
     @Before
     public void setUp() throws IOException {
@@ -60,9 +83,9 @@ public class UiHttpHandlerTest {
         write(new File(camera, "1_1.png"), "png");
         write(new File(temp.getRoot(), "secret.txt"), "secret");
 
-        UiSettings settings = new UiSettings(true, "0.0.0.0", 8088, uiDir, assets, new File(uiDir, "configuration"), "", 2096, "", camera, null, null);
+        settings = new UiSettings(true, "0.0.0.0", 8088, uiDir, assets, new File(uiDir, "configuration"), "", 2096, "", camera, null, null);
         SetupStore store = new SetupStore(settings.configurationDir);
-        SetupApi api = new SetupApi(store, new SetupAuthorization(TOKEN), settings, false, host -> { }, badgeSetting);
+        SetupApi api = new SetupApi(store, new SetupAuthorization(TOKEN), settings, false, host -> { }, emulatorSettings);
         handler = new UiHttpHandler(api, settings);
     }
 
@@ -126,8 +149,7 @@ public class UiHttpHandlerTest {
 
     @Test
     public void withoutAClientFolderOnlyTheApiAndTheConfigAreServedAndAssetsFollowThePageOrigin() {
-        UiSettings apiOnly = new UiSettings(true, "0.0.0.0", 8088, null, null, temp.getRoot(), "", 2096, "", null, null, null);
-        handler = new UiHttpHandler(new SetupApi(new SetupStore(temp.getRoot()), new SetupAuthorization(TOKEN), apiOnly, false, host -> { }, badgeSetting), apiOnly);
+        apiOnly();
 
         assertEquals(200, status(get("/")));
         assertEquals(404, status(get("/index.html")));
@@ -152,8 +174,7 @@ public class UiHttpHandlerTest {
 
     @Test
     public void theAssetsFolderOnDiskBecomesTheBadgeFolder() throws IOException {
-        UiSettings apiOnly = new UiSettings(true, "0.0.0.0", 8088, null, null, temp.getRoot(), "", 2096, "", null, null, null);
-        handler = new UiHttpHandler(new SetupApi(new SetupStore(temp.getRoot()), new SetupAuthorization(TOKEN), apiOnly, false, host -> { }, badgeSetting), apiOnly);
+        apiOnly();
         File site = temp.newFolder("site-assets");
         File withoutBadges = temp.newFolder("no-badges");
         write(new File(site, AssetsFolder.BADGES_PATH + "/ADM.gif"), "gif");
@@ -172,18 +193,18 @@ public class UiHttpHandlerTest {
         FullHttpResponse refused = post("/api/setup", "{\"assets\":{\"dir\":" + json(withoutBadges) + "}}", TOKEN);
         assertEquals(400, status(refused));
         assertEquals(AssetsFolder.BADGES_UNUSABLE, JsonParser.parseString(body(refused)).getAsJsonObject().get("error").getAsString());
-        assertEquals("", badgeFolder);
+        assertFalse(stored.containsKey(AssetsFolder.BADGES_KEY));
         assertFalse(JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject().get("completed").getAsBoolean());
 
         assertEquals(200, status(post("/api/setup", "{\"assets\":{\"dir\":" + json(site) + "}}", TOKEN)));
-        assertEquals(expected, badgeFolder);
+        assertEquals(expected, stored.get(AssetsFolder.BADGES_KEY));
 
         JsonObject after = JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject().getAsJsonObject("assets");
         assertEquals(site.getAbsolutePath().replace('\\', '/'), after.get("folder").getAsString());
         assertTrue(after.get("badges.usable").getAsBoolean());
 
         assertEquals(200, status(post("/api/setup", "{}", TOKEN)));
-        assertEquals(expected, badgeFolder);
+        assertEquals(expected, stored.get(AssetsFolder.BADGES_KEY));
     }
 
     @Test
@@ -193,6 +214,116 @@ public class UiHttpHandlerTest {
         assertNull(AssetsFolder.of("/srv/www/badges"));
         assertNull(AssetsFolder.of(""));
         assertNull(AssetsFolder.of(null));
+    }
+
+    @Test
+    public void theSiteFolderOnDiskReceivesPhotosThumbnailsAndVoice() throws IOException {
+        apiOnly();
+        File site = temp.newFolder("public");
+        String usercontent = site.getAbsolutePath().replace('\\', '/') + "/usercontent";
+        String origin = "https://www.hotel.test";
+
+        JsonObject before = JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject().getAsJsonObject("site");
+        assertFalse(before.has("folder"));
+        assertFalse(before.get("usable").getAsBoolean());
+
+        assertEquals(403, status(get("/api/setup/site-folder?dir=" + encoded(site))));
+        assertTrue(checkSite(site.getAbsolutePath()).get("ok").getAsBoolean());
+        assertEquals(AssetsFolder.NOT_FOUND, checkSite(new File(temp.getRoot(), "missing").getAbsolutePath()).get("error").getAsString());
+        assertFalse(new File(site, "usercontent").exists());
+
+        FullHttpResponse refused = post("/api/setup", "{\"site\":{\"dir\":" + json(new File(temp.getRoot(), "missing")) + "},\"proxy\":{\"ip.header\":\"X-Real-IP\"}}", TOKEN);
+        assertEquals(400, status(refused));
+        assertEquals(AssetsFolder.NOT_FOUND, JsonParser.parseString(body(refused)).getAsJsonObject().get("error").getAsString());
+        assertTrue(stored.isEmpty());
+
+        assertEquals(200, status(request(HttpMethod.POST, "/api/setup", "{\"site\":{\"dir\":" + json(site) + "}}", TOKEN, HttpHeaderNames.ORIGIN.toString(), origin)));
+        assertEquals(usercontent + "/camera/", stored.get(UiSettings.CAMERA_DIR_KEY));
+        assertEquals(usercontent + "/camera/thumbnail/", stored.get(UiSettings.THUMBNAIL_DIR_KEY));
+        assertEquals(usercontent + "/voice/", stored.get(UiSettings.VOICE_DIR_KEY));
+        assertEquals(usercontent + "/badgeparts", stored.get(SiteFolder.BADGE_PARTS_DIR_KEY));
+        assertEquals(usercontent + "/badgeparts/generated/", stored.get(SiteFolder.GROUP_BADGES_DIR_KEY));
+        assertEquals(origin + "/usercontent/camera/", stored.get(UiSettings.CAMERA_URL_KEY));
+        assertEquals("http://hotel.test:8088/usercontent/voice/", stored.get(SiteFolder.VOICE_URL_KEY));
+        assertTrue(new File(site, "usercontent/camera/thumbnail").isDirectory());
+        assertTrue(new File(site, "usercontent/voice").isDirectory());
+        assertTrue(new File(site, "usercontent/badgeparts/generated").isDirectory());
+
+        JsonObject ui = JsonParser.parseString(body(get("/configuration/ui-config.json"))).getAsJsonObject();
+        assertEquals(origin + "/usercontent/camera", ui.get("camera.url").getAsString());
+        assertEquals(stored.get(SiteFolder.VOICE_URL_KEY), ui.get("chat.attachments.voice.url").getAsString());
+
+        write(new File(site, "usercontent/camera/7_1.png"), "png");
+        assertEquals("png", body(get("/usercontent/camera/7_1.png")));
+
+        JsonObject after = JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject().getAsJsonObject("site");
+        assertEquals(site.getAbsolutePath().replace('\\', '/'), after.get("folder").getAsString());
+        assertTrue(after.get("usable").getAsBoolean());
+    }
+
+    @Test
+    public void aPhotoFolderOutsideTheStockLayoutOrOnAnotherServerHasNoSiteFolder() {
+        assertEquals("/var/www/hotel/public", SiteFolder.of("/var/www/hotel/public/usercontent/camera/"));
+        assertEquals("C:/hotel/public", SiteFolder.of("C:\\hotel\\public\\usercontent\\camera"));
+        assertNull(SiteFolder.of("/srv/photos"));
+        assertNull(SiteFolder.of(""));
+        assertNull(SiteFolder.of(null));
+
+        apiOnly();
+        stored.put(UiSettings.CAMERA_DIR_KEY, new File(temp.getRoot(), "another-server/public/usercontent/camera").getPath());
+        assertFalse(JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject().getAsJsonObject("site").has("folder"));
+    }
+
+    @Test
+    public void theProxyHeaderSeenOnTheRequestIsOfferedAndStored() {
+        JsonObject direct = JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject().getAsJsonObject("proxy");
+        assertEquals("", direct.get("ip.header").getAsString());
+        assertEquals(0, direct.getAsJsonArray("ip.headers.seen").size());
+
+        FullHttpResponse behindCloudflare = request(HttpMethod.GET, "/api/setup/state", "", null, "X-Forwarded-For", "203.0.113.7", "CF-Connecting-IP", "203.0.113.7");
+        JsonObject proxied = JsonParser.parseString(body(behindCloudflare)).getAsJsonObject().getAsJsonObject("proxy");
+        assertEquals("CF-Connecting-IP", proxied.getAsJsonArray("ip.headers.seen").get(0).getAsString());
+        assertEquals("X-Forwarded-For", proxied.getAsJsonArray("ip.headers.seen").get(1).getAsString());
+
+        FullHttpResponse refused = post("/api/setup", "{\"proxy\":{\"ip.header\":\"X Bad: 1\"}}", TOKEN);
+        assertEquals(400, status(refused));
+        assertEquals(SetupApi.INVALID_IP_HEADER, JsonParser.parseString(body(refused)).getAsJsonObject().get("error").getAsString());
+        assertTrue(stored.isEmpty());
+
+        assertEquals(200, status(post("/api/setup", "{\"proxy\":{\"ip.header\":\" CF-Connecting-IP \"}}", TOKEN)));
+        assertEquals("CF-Connecting-IP", stored.get("ws.nitro.ip.header"));
+        assertEquals("CF-Connecting-IP", JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject().getAsJsonObject("proxy").get("ip.header").getAsString());
+
+        assertEquals(200, status(post("/api/setup", "{}", TOKEN)));
+        assertEquals("CF-Connecting-IP", stored.get("ws.nitro.ip.header"));
+        assertEquals(200, status(post("/api/setup", "{\"proxy\":{\"ip.header\":\"\"}}", TOKEN)));
+        assertEquals("", stored.get("ws.nitro.ip.header"));
+    }
+
+    @Test
+    public void theAddressTheBrowserReachedReplacesTheOneSeenBehindAProxy() {
+        FullHttpResponse refused = post("/api/setup", "{\"proxy\":{\"public.url\":\"ftp://play.hotel.test\"}}", TOKEN);
+        assertEquals(400, status(refused));
+        assertEquals(SetupApi.INVALID_PUBLIC_URL, JsonParser.parseString(body(refused)).getAsJsonObject().get("error").getAsString());
+        assertTrue(stored.isEmpty());
+
+        assertEquals(200, status(post("/api/setup", "{\"proxy\":{\"public.url\":\"https://play.hotel.test/\"}}", TOKEN)));
+        assertEquals("https://play.hotel.test", stored.get(UiSettings.PUBLIC_URL_KEY));
+
+        JsonObject renderer = JsonParser.parseString(body(get("/configuration/renderer-config.json"))).getAsJsonObject();
+        assertEquals("https://play.hotel.test", renderer.get("api.url").getAsString());
+        assertEquals("https://play.hotel.test", renderer.get("setup.api.url").getAsString());
+        JsonObject state = JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject();
+        assertEquals("https://play.hotel.test", state.getAsJsonObject("proxy").get("public.url").getAsString());
+        assertEquals("https://play.hotel.test", state.getAsJsonObject("discovered").get("base.url").getAsString());
+    }
+
+    @Test
+    public void aDatabaseErrorKeepsTheSetupFromBeingSaved() {
+        databaseDown = true;
+
+        assertEquals(500, status(post("/api/setup", "{\"proxy\":{\"ip.header\":\"X-Real-IP\"}}", TOKEN)));
+        assertFalse(JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject().get("completed").getAsBoolean());
     }
 
     @Test
@@ -217,6 +348,10 @@ public class UiHttpHandlerTest {
 
     private JsonObject check(String dir) {
         return JsonParser.parseString(body(request(HttpMethod.GET, "/api/setup/assets-folder?dir=" + encoded(dir), "", TOKEN))).getAsJsonObject();
+    }
+
+    private JsonObject checkSite(String dir) {
+        return JsonParser.parseString(body(request(HttpMethod.GET, "/api/setup/site-folder?dir=" + encoded(dir), "", TOKEN))).getAsJsonObject();
     }
 
     private static String encoded(File dir) {
@@ -247,9 +382,12 @@ public class UiHttpHandlerTest {
         return request(HttpMethod.POST, uri, body, token);
     }
 
-    private FullHttpResponse request(HttpMethod method, String uri, String body, String token) {
+    private FullHttpResponse request(HttpMethod method, String uri, String body, String token, String... headers) {
         FullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, method, uri, Unpooled.copiedBuffer(body, StandardCharsets.UTF_8));
         request.headers().set(HttpHeaderNames.HOST, "hotel.test:8088");
+        for (int i = 0; i < headers.length; i += 2) {
+            request.headers().set(headers[i], headers[i + 1]);
+        }
         if (token != null) {
             request.headers().set(SetupAuthorization.TOKEN_HEADER, token);
         }

@@ -1,9 +1,9 @@
 package com.myares.olympus.ui;
 
 import com.myares.olympus.badges.BadgeAdmin;
+import com.myares.olympus.custombadges.CustomBadges;
 
 import java.io.File;
-import java.sql.SQLException;
 
 /**
  * The game assets as a folder on the emulator's machine. The client only ever needs their URL;
@@ -12,16 +12,10 @@ import java.sql.SQLException;
  */
 final class AssetsFolder {
     static final String BADGES_PATH = "c_images/album1584";
+    static final String BADGES_KEY = CustomBadges.CONFIG_DIR;
 
     static final String NOT_FOUND = "folder_not_found";
     static final String BADGES_UNUSABLE = "badge_folder_unusable";
-
-    /** The emulator setting that holds the badge folder. */
-    interface BadgeSetting {
-        String current();
-
-        void store(String directory) throws SQLException;
-    }
 
     private AssetsFolder() {
     }
