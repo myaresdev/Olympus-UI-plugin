@@ -2,6 +2,8 @@ package com.myares.olympus.ui;
 
 import com.eu.habbo.Emulator;
 import com.eu.habbo.core.ConfigurationManager;
+import com.myares.olympus.custombadges.CustomBadges;
+import com.myares.olympus.settings.SettingDefaults;
 import com.myares.olympus.websocket.OriginWhitelist;
 import com.myares.olympus.websocket.TlsContextLoader;
 import com.myares.olympus.websocket.WebSocketServer;
@@ -57,7 +59,7 @@ public final class UiHttpServer {
         SslContext tls = TlsContextLoader.load(new File(WebSocketServer.TLS_DIRECTORY_NAME));
         SetupAuthorization authorization = new SetupAuthorization();
         SetupStore store = new SetupStore(settings.configurationDir);
-        SetupApi api = new SetupApi(store, authorization, settings, tls != null, host -> allowOrigin(config, host));
+        SetupApi api = new SetupApi(store, authorization, settings, tls != null, host -> allowOrigin(config, host), badgeSetting(config));
         handler = new UiHttpHandler(api, settings);
         fileExecutors = new DefaultEventExecutorGroup(FILE_THREADS, new DefaultThreadFactory("olympus-ui-http"));
 
@@ -111,6 +113,21 @@ public final class UiHttpServer {
             fileExecutors = null;
         }
         handler = null;
+    }
+
+    private static AssetsFolder.BadgeSetting badgeSetting(ConfigurationManager config) {
+        return new AssetsFolder.BadgeSetting() {
+            @Override
+            public String current() {
+                return CustomBadges.directory();
+            }
+
+            @Override
+            public void store(String directory) throws SQLException {
+                SettingDefaults.store(config, CustomBadges.CONFIG_DIR, directory);
+                LOGGER.info("Olympus UI -> {} = {}", CustomBadges.CONFIG_DIR, directory);
+            }
+        };
     }
 
     /* A wildcard bind is not an address a browser can open. */

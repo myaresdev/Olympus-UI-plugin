@@ -37,6 +37,21 @@ public final class SettingDefaults {
         config.update(key, value);
     }
 
+    /** Writes the row (created when missing) and the running configuration; a database error reaches the caller. */
+    public static void store(ConfigurationManager config, String key, String value) throws SQLException {
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
+            String sql = exists(connection, key)
+                    ? "UPDATE `emulator_settings` SET `value` = ? WHERE `key` = ?"
+                    : "INSERT INTO `emulator_settings` (`value`, `key`) VALUES (?, ?)";
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setString(1, value);
+                statement.setString(2, key);
+                statement.executeUpdate();
+            }
+        }
+        config.update(key, value);
+    }
+
     private static boolean exists(Connection connection, String key) throws SQLException {
         try (PreparedStatement select = connection.prepareStatement("SELECT 1 FROM `emulator_settings` WHERE `key` = ?")) {
             select.setString(1, key);

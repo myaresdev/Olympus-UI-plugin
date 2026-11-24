@@ -2,6 +2,7 @@ package com.myares.olympus.ui;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.handler.codec.http.DefaultFullHttpRequest;
@@ -17,11 +18,14 @@ import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class UiHttpHandlerTest {
@@ -32,6 +36,18 @@ public class UiHttpHandlerTest {
 
     private File uiDir;
     private UiHttpHandler handler;
+    private String badgeFolder = "";
+    private final AssetsFolder.BadgeSetting badgeSetting = new AssetsFolder.BadgeSetting() {
+        @Override
+        public String current() {
+            return badgeFolder;
+        }
+
+        @Override
+        public void store(String directory) {
+            badgeFolder = directory;
+        }
+    };
 
     @Before
     public void setUp() throws IOException {
@@ -46,7 +62,7 @@ public class UiHttpHandlerTest {
 
         UiSettings settings = new UiSettings(true, "0.0.0.0", 8088, uiDir, assets, new File(uiDir, "configuration"), "", 2096, "", camera, null, null);
         SetupStore store = new SetupStore(settings.configurationDir);
-        SetupApi api = new SetupApi(store, new SetupAuthorization(TOKEN), settings, false, host -> { });
+        SetupApi api = new SetupApi(store, new SetupAuthorization(TOKEN), settings, false, host -> { }, badgeSetting);
         handler = new UiHttpHandler(api, settings);
     }
 
@@ -111,7 +127,7 @@ public class UiHttpHandlerTest {
     @Test
     public void withoutAClientFolderOnlyTheApiAndTheConfigAreServedAndAssetsFollowThePageOrigin() {
         UiSettings apiOnly = new UiSettings(true, "0.0.0.0", 8088, null, null, temp.getRoot(), "", 2096, "", null, null, null);
-        handler = new UiHttpHandler(new SetupApi(new SetupStore(temp.getRoot()), new SetupAuthorization(TOKEN), apiOnly, false, host -> { }), apiOnly);
+        handler = new UiHttpHandler(new SetupApi(new SetupStore(temp.getRoot()), new SetupAuthorization(TOKEN), apiOnly, false, host -> { }, badgeSetting), apiOnly);
 
         assertEquals(200, status(get("/")));
         assertEquals(404, status(get("/index.html")));
@@ -135,6 +151,51 @@ public class UiHttpHandlerTest {
     }
 
     @Test
+    public void theAssetsFolderOnDiskBecomesTheBadgeFolder() throws IOException {
+        UiSettings apiOnly = new UiSettings(true, "0.0.0.0", 8088, null, null, temp.getRoot(), "", 2096, "", null, null, null);
+        handler = new UiHttpHandler(new SetupApi(new SetupStore(temp.getRoot()), new SetupAuthorization(TOKEN), apiOnly, false, host -> { }, badgeSetting), apiOnly);
+        File site = temp.newFolder("site-assets");
+        File withoutBadges = temp.newFolder("no-badges");
+        write(new File(site, AssetsFolder.BADGES_PATH + "/ADM.gif"), "gif");
+        String expected = new File(site, AssetsFolder.BADGES_PATH).getAbsolutePath().replace('\\', '/');
+
+        JsonObject before = JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject().getAsJsonObject("assets");
+        assertFalse(before.has("folder"));
+        assertFalse(before.get("badges.usable").getAsBoolean());
+
+        assertEquals(403, status(get("/api/setup/assets-folder?dir=" + encoded(site))));
+        assertTrue(check(site.getAbsolutePath()).get("ok").getAsBoolean());
+        assertEquals(AssetsFolder.BADGES_UNUSABLE, check(withoutBadges.getAbsolutePath()).get("error").getAsString());
+        assertEquals(AssetsFolder.NOT_FOUND, check(new File(temp.getRoot(), "missing").getAbsolutePath()).get("error").getAsString());
+        assertEquals(AssetsFolder.NOT_FOUND, check("").get("error").getAsString());
+
+        FullHttpResponse refused = post("/api/setup", "{\"assets\":{\"dir\":" + json(withoutBadges) + "}}", TOKEN);
+        assertEquals(400, status(refused));
+        assertEquals(AssetsFolder.BADGES_UNUSABLE, JsonParser.parseString(body(refused)).getAsJsonObject().get("error").getAsString());
+        assertEquals("", badgeFolder);
+        assertFalse(JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject().get("completed").getAsBoolean());
+
+        assertEquals(200, status(post("/api/setup", "{\"assets\":{\"dir\":" + json(site) + "}}", TOKEN)));
+        assertEquals(expected, badgeFolder);
+
+        JsonObject after = JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject().getAsJsonObject("assets");
+        assertEquals(site.getAbsolutePath().replace('\\', '/'), after.get("folder").getAsString());
+        assertTrue(after.get("badges.usable").getAsBoolean());
+
+        assertEquals(200, status(post("/api/setup", "{}", TOKEN)));
+        assertEquals(expected, badgeFolder);
+    }
+
+    @Test
+    public void aBadgeFolderOutsideTheStockLayoutHasNoAssetsFolder() {
+        assertEquals("/srv/www/nitro-assets", AssetsFolder.of("/srv/www/nitro-assets/c_images/album1584/"));
+        assertEquals("C:/hotel/assets", AssetsFolder.of("C:\\hotel\\assets\\c_images\\album1584"));
+        assertNull(AssetsFolder.of("/srv/www/badges"));
+        assertNull(AssetsFolder.of(""));
+        assertNull(AssetsFolder.of(null));
+    }
+
+    @Test
     public void unknownApiAndWrongMethodsAreRejected() {
         assertEquals(404, status(get("/api/nope")));
         assertEquals(405, status(post("/assets/app.js", "", null)));
@@ -152,6 +213,26 @@ public class UiHttpHandlerTest {
         assertFalse(UiHttpHandler.lastSegmentHasExtension("/room/1.5/view"));
         assertTrue(UiHttpHandler.lastSegmentHasExtension("/assets/index-1a2b.js"));
         assertTrue(UiHttpHandler.lastSegmentHasExtension("/favicon.ico"));
+    }
+
+    private JsonObject check(String dir) {
+        return JsonParser.parseString(body(request(HttpMethod.GET, "/api/setup/assets-folder?dir=" + encoded(dir), "", TOKEN))).getAsJsonObject();
+    }
+
+    private static String encoded(File dir) {
+        return encoded(dir.getAbsolutePath());
+    }
+
+    private static String encoded(String dir) {
+        try {
+            return URLEncoder.encode(dir, "UTF-8");
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String json(File dir) {
+        return new JsonPrimitive(dir.getAbsolutePath()).toString();
     }
 
     private JsonObject authState(String token) {

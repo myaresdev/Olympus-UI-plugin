@@ -3,6 +3,7 @@ package com.myares.olympus.ui;
 import com.eu.habbo.Emulator;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.myares.olympus.badges.BadgeAdmin;
 import com.myares.olympus.websocket.OriginWhitelist;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
@@ -40,16 +41,19 @@ final class SetupApi {
     private final SetupStore store;
     private final SetupAuthorization authorization;
     private final Consumer<String> onHostConfigured;
+    private final AssetsFolder.BadgeSetting badgeSetting;
     private volatile UiSettings settings;
     private volatile boolean tls;
     private final Map<String, long[]> passwordFailures = new ConcurrentHashMap<>();
 
-    SetupApi(SetupStore store, SetupAuthorization authorization, UiSettings settings, boolean tls, Consumer<String> onHostConfigured) {
+    SetupApi(SetupStore store, SetupAuthorization authorization, UiSettings settings, boolean tls, Consumer<String> onHostConfigured,
+             AssetsFolder.BadgeSetting badgeSetting) {
         this.store = store;
         this.authorization = authorization;
         this.settings = settings;
         this.tls = tls;
         this.onHostConfigured = onHostConfigured;
+        this.badgeSetting = badgeSetting;
     }
 
     void reload(UiSettings settings) {
@@ -106,6 +110,9 @@ final class SetupApi {
         if (path.equals("/api/setup/probe") && method.equals(HttpMethod.GET)) {
             return authorized(request, remote) ? probe(request) : forbidden();
         }
+        if (path.equals("/api/setup/assets-folder") && method.equals(HttpMethod.GET)) {
+            return authorized(request, remote) ? assetsFolder(request) : forbidden();
+        }
         return HttpResponses.error(HttpResponseStatus.NOT_FOUND, "not_found");
     }
 
@@ -135,6 +142,8 @@ final class SetupApi {
         JsonObject assets = new JsonObject();
         assets.addProperty("present", current.assetsPresent());
         assets.addProperty("dir", current.servesAssets() ? current.assetsDir.getAbsolutePath() : null);
+        assets.addProperty("folder", current.servesAssets() ? current.assetsDir.getAbsolutePath() : AssetsFolder.of(badgeSetting.current()));
+        assets.addProperty("badges.usable", BadgeAdmin.isUsableDirectory(badgeSetting.current()));
         body.add("assets", assets);
 
         JsonObject ui = new JsonObject();
@@ -242,6 +251,21 @@ final class SetupApi {
             return HttpResponses.error(HttpResponseStatus.BAD_REQUEST, "invalid_json");
         }
 
+        JsonObject assets = objectOrNull(body, "assets");
+        String assetsDir = assets == null ? "" : stringOrEmpty(assets, "dir").trim();
+        if (!assetsDir.isEmpty()) {
+            String problem = AssetsFolder.problem(assetsDir);
+            if (problem != null) {
+                return HttpResponses.error(HttpResponseStatus.BAD_REQUEST, problem);
+            }
+            try {
+                badgeSetting.store(AssetsFolder.badges(assetsDir));
+            } catch (SQLException e) {
+                LOGGER.error("Olympus UI -> could not store the badge folder of {}", assetsDir, e);
+                return HttpResponses.error(HttpResponseStatus.INTERNAL_SERVER_ERROR, "database_error");
+            }
+        }
+
         try {
             DiscoveredDefaults discovered = discover(request);
             JsonObject renderer = ConfigTemplates.apply(ConfigTemplates.apply(ConfigTemplates.load(ConfigTemplates.RENDERER), discovered.rendererValues()), objectOrNull(body, "renderer"));
@@ -292,6 +316,19 @@ final class SetupApi {
         } catch (IOException e) {
             body.addProperty("ok", false);
             body.addProperty("error", e.getClass().getSimpleName());
+        }
+        return HttpResponses.json(HttpResponseStatus.OK, body);
+    }
+
+    private static FullHttpResponse assetsFolder(FullHttpRequest request) {
+        List<String> dirs = new QueryStringDecoder(request.uri()).parameters().get("dir");
+        String dir = dirs == null || dirs.isEmpty() ? "" : dirs.get(0).trim();
+        String problem = AssetsFolder.problem(dir);
+        JsonObject body = new JsonObject();
+        body.addProperty("dir", dir);
+        body.addProperty("ok", problem == null);
+        if (problem != null) {
+            body.addProperty("error", problem);
         }
         return HttpResponses.json(HttpResponseStatus.OK, body);
     }

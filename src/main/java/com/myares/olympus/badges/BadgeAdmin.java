@@ -169,7 +169,7 @@ public final class BadgeAdmin {
     /* The folder is read on the machine the emulator runs on. A path carried over from another one
        (a Windows path in a database moved to a Linux host) would be created as a stray folder there,
        and the upload would answer with a badge no client can download. */
-    static boolean isUsableDirectory(String directory) {
+    public static boolean isUsableDirectory(String directory) {
         if (directory == null || directory.isEmpty()) return false;
 
         try {
