@@ -168,6 +168,20 @@ public class BadgeAdminTest {
     }
 
     @Test
+    public void anUploadNeedsAFolderThatExistsOnTheHost() throws IOException {
+        Path root = Files.createTempDirectory("olympus-badge-folder");
+        Path file = Files.createFile(root.resolve("ADM.gif"));
+
+        assertTrue(BadgeAdmin.isUsableDirectory(root.toString()));
+
+        assertFalse(BadgeAdmin.isUsableDirectory(""));
+        assertFalse(BadgeAdmin.isUsableDirectory(null));
+        assertFalse(BadgeAdmin.isUsableDirectory(file.toString()));
+        assertFalse(BadgeAdmin.isUsableDirectory(root.resolve("missing").toString()));
+        assertFalse(Files.exists(root.resolve("missing")));
+    }
+
+    @Test
     public void aManualRarityMapsOntoTheDisplayFurniScale() {
         assertEquals(BadgeInfo.RARITY_UNIQUE, BadgeInfo.rarityId("unique"));
         assertEquals(BadgeInfo.RARITY_LEGENDARY, BadgeInfo.rarityId("mythical"));

@@ -12,6 +12,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.Connection;
@@ -162,7 +163,22 @@ public final class BadgeAdmin {
     }
 
     public static boolean uploadEnabled() {
-        return !CustomBadges.directory().isEmpty();
+        return isUsableDirectory(CustomBadges.directory());
+    }
+
+    /* The folder is read on the machine the emulator runs on. A path carried over from another one
+       (a Windows path in a database moved to a Linux host) would be created as a stray folder there,
+       and the upload would answer with a badge no client can download. */
+    static boolean isUsableDirectory(String directory) {
+        if (directory == null || directory.isEmpty()) return false;
+
+        try {
+            Path path = Paths.get(directory);
+
+            return Files.isDirectory(path) && Files.isWritable(path);
+        } catch (InvalidPathException e) {
+            return false;
+        }
     }
 
     /** Badge code -> rarity picked by the staff. Kept in memory: every badge lookup of the hotel reads it. */
@@ -237,7 +253,7 @@ public final class BadgeAdmin {
 
     public static String upload(int userId, String badgeCode, byte[] png) throws CustomBadgeException {
         if (!uploadEnabled()) {
-            throw new CustomBadgeException("not_configured", "The badge folder is not configured (" + CustomBadges.CONFIG_DIR + ").");
+            throw new CustomBadgeException("not_configured", "The badge folder is not set or not writable on this host (" + CustomBadges.CONFIG_DIR + ").");
         }
 
         String code = store(CustomBadges.directory(), fileList().lower, badgeCode, png);
