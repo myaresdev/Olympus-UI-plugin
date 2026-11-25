@@ -23,7 +23,9 @@ import com.eu.habbo.habbohotel.commands.CommandHandler;
 import com.eu.habbo.habbohotel.commands.EjectAllCommand;
 import com.eu.habbo.habbohotel.commands.PickallCommand;
 import com.eu.habbo.plugin.events.furniture.FurniturePickedUpEvent;
+import com.eu.habbo.plugin.events.furniture.FurniturePlacedEvent;
 import com.eu.habbo.plugin.events.furniture.wired.WiredStackTriggeredEvent;
+import com.eu.habbo.plugin.events.rooms.RoomLoadedEvent;
 import com.eu.habbo.plugin.events.rooms.RoomUnloadedEvent;
 import com.eu.habbo.plugin.events.rooms.UserVoteRoomEvent;
 import com.eu.habbo.plugin.events.support.SupportUserBannedEvent;
@@ -102,6 +104,7 @@ import com.myares.olympus.discord.DiscordStatusRequestEvent;
 import com.myares.olympus.discord.DiscordUnlinkEvent;
 import com.myares.olympus.emustats.EmuStats;
 import com.myares.olympus.emustats.EmuStatsRequestEvent;
+import com.myares.olympus.footprint.FootprintHook;
 import com.myares.olympus.snowwar.SnowWarManager;
 import com.myares.olympus.snowwar.SnowWarPackets;
 import com.myares.olympus.snowwar.SnowWarSaveCommand;
@@ -266,6 +269,18 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
     @EventHandler
     public void onFurnitureMoved(FurnitureMovedEvent event) {
         BuildersToolMoveEvent.onFurnitureMoved(event);
+        FootprintHook.onFurnitureMoved(event);
+    }
+
+    /* A furni may occupy tiles that are not a rectangle: see FootprintHook. */
+    @EventHandler
+    public void onFurniturePlaced(FurniturePlacedEvent event) {
+        FootprintHook.onFurniturePlaced(event);
+    }
+
+    @EventHandler
+    public void onRoomLoaded(RoomLoadedEvent event) {
+        FootprintHook.onRoomLoaded(event.room);
     }
 
     @EventHandler
@@ -523,6 +538,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         DatabaseCheck.run();
         BattlePassManager.get().trackOnlineUsers();
         installPacketHandlers();
+        FootprintHook.installInLoadedRooms();
         startWebSocket();
         startUiServer();
     }
