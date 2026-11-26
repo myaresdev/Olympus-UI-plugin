@@ -45,7 +45,7 @@
     "wired.action.chat.max.length": 100,
     "wired.action.kick.from.room.max.length": 100,
     "wired.action.mute.user.max.length": 100,
-    "game.center.enabled": false,
+    "game.center.enabled": true,
     "hotel_alert_animated": false,
     "radio_ui.enabled": false,
     "soundboard.layout.url": "configuration/soundboard-layout.jsonc",

@@ -28,6 +28,8 @@ public class ConfigTemplatesTest {
         assertEquals("arcturus", renderer.get("protocol.dialect").getAsString());
         assertFalse(renderer.get("housekeeping.enabled").getAsBoolean());
         assertEquals("My Hotel", ui.get("hotel.name").getAsString());
+        // SnowStorm ships with this plugin, so a fresh setup must not hide the game center button.
+        assertTrue(ui.get("game.center.enabled").getAsBoolean());
         assertFalse(renderer.has(ConfigTemplates.SETUP_COMPLETED));
     }
 
