@@ -21,7 +21,7 @@ public class GameCenterJoinGameEvent extends MessageHandler {
 
         if (gameId == 0) // SnowStorm
         {
-            if (Emulator.getConfig().getBoolean("gamecenter.snowwar.enabled", true)) {
+            if (SnowWarManager.getInstance().isEnabled()) {
                 SnowWarManager.getInstance().joinQueue(this.client.getHabbo());
             } else {
                 this.client.sendResponse(new SnowStormGenericErrorComposer(SnowWarConstants.ERROR_INTERNAL));

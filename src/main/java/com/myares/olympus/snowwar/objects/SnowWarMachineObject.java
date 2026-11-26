@@ -4,7 +4,6 @@
  */
 package com.myares.olympus.snowwar.objects;
 
-import com.myares.olympus.snowwar.SnowWarActivityState;
 import com.myares.olympus.snowwar.SnowWarAttributes;
 import com.myares.olympus.snowwar.SnowWarConstants;
 import com.myares.olympus.snowwar.SnowWarMath;
@@ -66,15 +65,7 @@ public class SnowWarMachineObject extends SnowWarGameObject {
         if (!this.isPlayerAtPickupPosition(attr)) {
             return false;
         }
-        if (attr.isWalking()) {
-            return false;
-        }
-        if (attr.getActivityState() != SnowWarActivityState.NORMAL
-                && attr.getActivityState() != SnowWarActivityState.INVINCIBLE) {
-            return false;
-        }
-        return this.snowballCount > this.reservedPickups
-                && attr.getSnowballCount().get() < SnowWarConstants.MAX_SNOWBALLS;
+        return attr.canPickUpSnowball() && this.snowballCount > this.reservedPickups;
     }
 
     private boolean isPlayerAtPickupPosition(SnowWarAttributes attr) {
@@ -124,8 +115,8 @@ public class SnowWarMachineObject extends SnowWarGameObject {
     public void serialize(ServerMessage response) {
         response.appendInt(SnowWarConstants.OBJECT_TYPE_MACHINE);
         response.appendInt(this.objectId);
-        response.appendInt(SnowWarMath.convertToWorldCoordinate(this.x));
-        response.appendInt(SnowWarMath.convertToWorldCoordinate(this.y));
+        response.appendInt(SnowWarMath.tileToWorld(this.x));
+        response.appendInt(SnowWarMath.tileToWorld(this.y));
         response.appendInt(this.snowballCount);
     }
 

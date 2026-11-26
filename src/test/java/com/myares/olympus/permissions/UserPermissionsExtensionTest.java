@@ -7,19 +7,13 @@ import com.eu.habbo.messages.outgoing.Outgoing;
 import io.netty.buffer.ByteBuf;
 import org.junit.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
+import static com.myares.olympus.PacketReader.readString;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
 
 public class UserPermissionsExtensionTest {
-    private static String readString(ByteBuf buf) {
-        byte[] data = new byte[buf.readShort()];
-        buf.readBytes(data);
-        return new String(data, StandardCharsets.UTF_8);
-    }
-
     @Test
     public void appendsRankMetadataThenOnlyTheGrantedPermissionsInParserOrder() {
         ServerMessage message = new ServerMessage(Outgoing.UserPermissionsComposer);

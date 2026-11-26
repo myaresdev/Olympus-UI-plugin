@@ -125,7 +125,8 @@ public final class BadgeLeaderboard {
                 current = build();
             } catch (SQLException e) {
                 LOGGER.error("Olympus UI -> could not build the badge leaderboard", e);
-                current = empty();
+                // Not cached: an empty board kept for the whole TTL would report every badge as unknown.
+                return current != null ? current : empty();
             }
 
             cached = current;
@@ -146,7 +147,7 @@ public final class BadgeLeaderboard {
         return "common";
     }
 
-    private static int maxOwners(String tier, int fallback) {
+    static int maxOwners(String tier, int fallback) {
         return Emulator.getConfig().getInt("olympus.badge_leaderboard.rarity." + tier + "_max_owners", fallback);
     }
 

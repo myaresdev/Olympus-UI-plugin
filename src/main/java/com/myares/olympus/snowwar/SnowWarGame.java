@@ -33,7 +33,7 @@ import com.myares.olympus.snowwar.gamecenter.Game2UserBlockedComposer;
 import com.myares.olympus.snowwar.outgoing.SnowStormFullGameStatusComposer;
 import com.myares.olympus.snowwar.outgoing.SnowStormGameEndedComposer;
 import com.myares.olympus.snowwar.outgoing.SnowStormGenericErrorComposer;
-import com.myares.olympus.snowwar.outgoing.SnowStormIntializeGameArenaViewComposer;
+import com.myares.olympus.snowwar.outgoing.SnowStormInitializeGameArenaViewComposer;
 import com.myares.olympus.snowwar.outgoing.SnowStormLevelDataComposer;
 import com.myares.olympus.snowwar.outgoing.SnowStormOnGameEndingComposer;
 import com.myares.olympus.snowwar.outgoing.SnowStormOnPlayerExitedArenaComposer;
@@ -47,7 +47,8 @@ import com.myares.olympus.snowwar.outgoing.SnowStormUserRematchedComposer;
 /**
  * One SnowWar match. Lifecycle per PROTOCOL.md "Game flow":
  * arena init -> (all clients LoadStageReady) -> LevelData + FullGameStatus +
- * OnStageStart countdown -> RUNNING with a 300ms tick task -> ENDING/ENDED.
+ * OnStageStart countdown -> RUNNING with a tick task every
+ * {@link SnowWarConstants#SERVER_TICK_MS} ms -> ENDING/ENDED.
  */
 public class SnowWarGame {
 
@@ -156,10 +157,6 @@ public class SnowWarGame {
         return this.gameLengthSeconds;
     }
 
-    public int getRestartSeconds() {
-        return this.restartSeconds;
-    }
-
     public SnowWarGameState getState() {
         return this.state;
     }
@@ -220,9 +217,6 @@ public class SnowWarGame {
         if (p1.getUserId() == p2.getUserId()) {
             return false;
         }
-        if (this.teamCount == 1) {
-            return true;
-        }
         return p1.getTeamId() != p2.getTeamId();
     }
 
@@ -238,7 +232,7 @@ public class SnowWarGame {
             return;
         }
 
-        this.broadcast(new SnowStormIntializeGameArenaViewComposer());
+        this.broadcast(new SnowStormInitializeGameArenaViewComposer());
 
         Emulator.getThreading()
                 .run(
@@ -373,10 +367,6 @@ public class SnowWarGame {
         this.task.start();
     }
 
-    public SnowWarGameTask getTask() {
-        return this.task;
-    }
-
     public synchronized void endGame() {
         if (this.state == SnowWarGameState.ENDING || this.state == SnowWarGameState.ENDED) {
             return;
@@ -427,12 +417,6 @@ public class SnowWarGame {
         }
 
         for (SnowWarGamePlayer player : this.getActivePlayers()) {
-            // Players who rematched may already be part of a new game -
-            // never wipe attributes that belong to another running match.
-            SnowWarGame currentGame = SnowWarManager.getInstance().getGameByUserId(player.getUserId());
-            if (currentGame == null || currentGame == this) {
-                SnowWarPlayers.remove(player.getUserId());
-            }
             SnowWarManager.getInstance().clearUserGameIfMatches(player.getUserId(), this);
         }
         synchronized (this.players) {
@@ -535,7 +519,6 @@ public class SnowWarGame {
             return null;
         }
 
-        SnowWarPlayers.remove(userId);
         SnowWarManager.getInstance().clearUserGame(userId);
 
         this.broadcast(new SnowStormOnPlayerExitedArenaComposer(player.getObjectId(), userId));
@@ -845,9 +828,23 @@ public class SnowWarGame {
         }
         attr.setLastStatusRequestTime(now);
 
-        if (player.getHabbo().getClient() != null) {
-            player.getHabbo().getClient().sendResponse(this.createFullGameStatusComposer());
+        if (player.getHabbo().getClient() == null) {
+            return;
         }
+
+        // The tick moves the objects under the task's monitor: the snapshot is
+        // serialized under the same one, so its turn, objects and checksum
+        // belong to one tick.
+        SnowWarGameTask running = this.task;
+        ServerMessage status;
+        if (running != null) {
+            synchronized (running) {
+                status = this.createFullGameStatusComposer().compose();
+            }
+        } else {
+            status = this.createFullGameStatusComposer().compose();
+        }
+        player.getHabbo().getClient().sendResponse(status);
     }
 
     public SnowStormFullGameStatusComposer createFullGameStatusComposer() {

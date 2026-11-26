@@ -56,10 +56,10 @@ public final class RoomAmbientManager {
         habbo.getClient().sendResponse(new RoomAmbientComposer(load(room.getId())));
     }
 
-    /* A default ambient is a delete: the table only keeps real overrides. The room is told either way. */
+    /* A default ambient is a delete: the table only keeps real overrides. The room is told once the change is stored. */
     public static void save(Room room, RoomAmbient ambient, Habbo by) {
         if (ambient.isDefault()) {
-            delete(ambient.roomId);
+            if (!delete(ambient.roomId)) return;
         } else {
             try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
                  PreparedStatement statement = connection.prepareStatement(
@@ -89,14 +89,16 @@ public final class RoomAmbientManager {
         room.sendComposer(new RoomAmbientComposer(ambient).compose());
     }
 
-    public static void delete(int roomId) {
+    private static boolean delete(int roomId) {
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
              PreparedStatement statement = connection.prepareStatement(
                      "DELETE FROM " + RoomAmbientMigration.TABLE + " WHERE room_id = ?")) {
             statement.setInt(1, roomId);
             statement.executeUpdate();
+            return true;
         } catch (SQLException e) {
             LOGGER.error("Olympus UI -> could not delete the ambient of room {}", roomId, e);
+            return false;
         }
     }
 }

@@ -26,6 +26,7 @@ import com.myares.olympus.rooms.style.FurniStyleMigration;
 import com.myares.olympus.rooms.ambient.RoomAmbientMigration;
 import com.myares.olympus.rooms.surface.RoomSurfaceStyleMigration;
 import com.myares.olympus.rooms.walktile.WalkTileMigration;
+import com.myares.olympus.settings.TunableDefaults;
 import com.myares.olympus.snowwar.SnowWarMigration;
 import com.myares.olympus.wheel.WheelManager;
 import com.myares.olympus.wheel.WheelMigration;
@@ -166,6 +167,7 @@ public final class DatabaseCheck {
         list.add(new Feature("snowstorm", SnowWarMigration::run)
                 .tables(SnowWarMigration.TABLES)
                 .columns(PERMISSIONS_TABLE, SnowWarMigration.PERMISSIONS));
+        list.add(new Feature("tunable settings", TunableDefaults::register));
 
         return list;
     }

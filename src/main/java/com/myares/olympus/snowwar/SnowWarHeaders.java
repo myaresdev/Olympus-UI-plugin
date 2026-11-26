@@ -13,17 +13,16 @@ public final class SnowWarHeaders {
     public static final int Game2GameNotFoundComposer = 444;
     public static final int Game2InArenaQueueComposer = 872;
     public static final int Game2TotalGroupLeaderboardComposer = 1769;
-    public static final int UnknownComposer_1741 = 2246;
+    public static final int GameCenterDirectoryStatusComposer = 2246;
     public static final int Game2TotalLeaderboardComposer = 2594;
-    public static final int GameCenterAccountInfoComposer = 2893;
     public static final int Game2WeeklyGroupLeaderboardComposer = 2956;
     public static final int SnowWarGameTokensComposer = 3419;
     public static final int Game2GameCancelledComposer = 3493;
     public static final int Game2UserBlockedComposer = 3508;
-    public static final int UnknowComposer_1390 = 3512;
+    public static final int WeeklyCompetitiveLeaderboardComposer = 3512;
     public static final int WeeklyCompetitiveFriendsLeaderboardComposer = 3560;
 
-    public static final int SnowStormQuePositionComposer = 5001;
+    public static final int SnowStormQueuePositionComposer = 5001;
     public static final int SnowStormStartLobbyCounterComposer = 5003;
     public static final int SnowStormGameEndedComposer = 5006;
     public static final int SnowStormLobbyTeamsComposer = 5007;
@@ -32,7 +31,7 @@ public final class SnowWarHeaders {
     public static final int SnowStormGameStatusComposer = 5015;
     public static final int SnowStormFullGameStatusComposer = 5016;
     public static final int SnowStormOnStageStartComposer = 5017;
-    public static final int SnowStormIntializeGameArenaViewComposer = 5018;
+    public static final int SnowStormInitializeGameArenaViewComposer = 5018;
     public static final int SnowStormRejoinPreviousRoomComposer = 5019;
     public static final int SnowStormLevelDataComposer = 5021;
     public static final int SnowStormOnGameEndingComposer = 5022;

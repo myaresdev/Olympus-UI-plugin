@@ -2,6 +2,7 @@ package com.myares.olympus.snowwar;
 
 import com.eu.habbo.Emulator;
 import com.myares.olympus.db.SchemaSupport;
+import com.myares.olympus.settings.SettingDefaults;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -30,6 +31,8 @@ public final class SnowWarMigration {
     public static final String[] PERMISSIONS = {SnowWarManager.BUILD_PERMISSION, SAVE_COMMAND_PERMISSION};
     public static final String SEEDED_KEY = "olympus.snowwar.permissions_seeded";
     public static final String BASE_MODEL = "snowstorm_arena_1";
+    public static final String ARCTIC_BACKGROUND = "gamecenter.snowwar.arctic.bg";
+    private static final String MISSPELLED_ARCTIC_BACKGROUND = "gamecenter.snowwar.artic.bg";
 
     static final String[][] SETTINGS = {
             {"gamecenter.snowwar.enabled", "1"},
@@ -43,7 +46,7 @@ public final class SnowWarMigration {
             {"gamecenter.snowwar.map.model.1", BASE_MODEL},
             {"gamecenter.snowwar.idle.timeout.seconds", "60"},
             {"gamecenter.snowwar.idle.warning.seconds", "15"},
-            {"gamecenter.snowwar.artic.bg", "https://images.habbo.com/c_images/DEV_tests/snst_bg_1_a_big.png"},
+            {ARCTIC_BACKGROUND, "https://images.habbo.com/c_images/DEV_tests/snst_bg_1_a_big.png"},
             {"gamecenter.snowwar.dragoncave.bg", "https://images.habbo.com/c_images/DEV_tests/snst_bg_2_big.png"},
             {"gamecenter.snowwar.fightnight.bg", "https://images.habbo.com/c_images/DEV_tests/snst_bg_3_noscale.png"},
             {"gamecenter.game.leave.block.seconds", "180"},
@@ -69,6 +72,7 @@ public final class SnowWarMigration {
             seedArenas(connection);
             seedTokenOffers(connection);
             seedBaseModel(connection);
+            renameSetting(connection, MISSPELLED_ARCTIC_BACKGROUND, ARCTIC_BACKGROUND);
             seedSettings();
             seedTexts(connection);
             seedPermissions(connection);
@@ -133,11 +137,14 @@ public final class SnowWarMigration {
 
     /* The three official arenas are bundled with the plugin; their rows only name them. */
     private static void seedArenas(Connection connection) throws SQLException {
-        try (Statement statement = connection.createStatement()) {
-            statement.executeUpdate("INSERT IGNORE INTO `snowwar_arenas` (`id`, `name`, `model_name`, `is_official`, `is_active`) VALUES "
-                    + "(8, 'Arctic Island', 'snowstorm_arena_8', 1, 1), "
-                    + "(9, 'Dragon Cave', 'snowstorm_arena_9', 1, 1), "
-                    + "(11, 'Fight Night', 'snowstorm_arena_11', 1, 1)");
+        try (PreparedStatement insert = connection.prepareStatement(
+                "INSERT IGNORE INTO `snowwar_arenas` (`id`, `name`, `model_name`, `is_official`, `is_active`) VALUES (?, ?, ?, 1, 1)")) {
+            for (SnowWarArenaDefinition arena : SnowWarArenaRepository.OFFICIAL_ARENAS) {
+                insert.setInt(1, arena.id());
+                insert.setString(2, arena.name());
+                insert.setString(3, arena.modelName());
+                insert.executeUpdate();
+            }
         }
     }
 
@@ -193,8 +200,22 @@ public final class SnowWarMigration {
     private static void seedSettings() {
         for (String[] setting : SETTINGS) {
             // register() skips a key the hotel already has.
-            Emulator.getConfig().register(setting[0], setting[1]);
+            SettingDefaults.register(Emulator.getConfig(), setting[0], setting[1]);
         }
+    }
+
+    /* A value the hotel set under the old key moves to the new one instead of being reseeded. */
+    private static void renameSetting(Connection connection, String from, String to) throws SQLException {
+        String exists = "SELECT 1 FROM `emulator_settings` WHERE `key` = ?";
+        if (!rowExists(connection, exists, from) || rowExists(connection, exists, to)) return;
+
+        try (PreparedStatement rename = connection.prepareStatement("UPDATE `emulator_settings` SET `key` = ? WHERE `key` = ?")) {
+            rename.setString(1, to);
+            rename.setString(2, from);
+            rename.executeUpdate();
+        }
+        Emulator.getConfig().update(to, Emulator.getConfig().getValue(from));
+        LOGGER.info("Olympus UI -> emulator_settings.{} renamed to {}.", from, to);
     }
 
     private static void seedTexts(Connection connection) throws SQLException {

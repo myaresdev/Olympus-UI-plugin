@@ -13,6 +13,7 @@ import java.sql.SQLException;
 import com.eu.habbo.Emulator;
 import com.eu.habbo.habbohotel.commands.Command;
 import com.eu.habbo.habbohotel.gameclients.GameClient;
+import com.myares.olympus.snowwar.mapping.SnowWarItemProperties;
 import com.myares.olympus.snowwar.mapping.SnowWarMapsManager;
 import com.eu.habbo.habbohotel.items.interactions.InteractionCustomValues;
 import com.eu.habbo.habbohotel.rooms.Room;
@@ -30,9 +31,6 @@ import com.eu.habbo.habbohotel.users.HabboItem;
  *   classname x y rotation walkableHeight collisionHeight
  */
 public class SnowWarSaveCommand extends Command {
-
-    // One "block" of SnowWar collision height in world units (block_basic).
-    private static final int COLLISION_PER_TILE_HEIGHT = 2300;
 
     public SnowWarSaveCommand() {
         super(
@@ -84,11 +82,9 @@ public class SnowWarSaveCommand extends Command {
         int adImages = 0;
         for (HabboItem item : room.getFloorItems()) {
             String name = item.getBaseItem().getName();
-            boolean walkable =
-                    item.getBaseItem().allowWalk() || item.getBaseItem().allowSit();
-            int walkableHeight = walkable ? 0 : 3;
+            int walkableHeight = SnowWarItemProperties.furniWalkableHeight(item.getBaseItem());
             int collisionHeight =
-                    Math.max(1150, (int) Math.round(item.getBaseItem().getHeight() * COLLISION_PER_TILE_HEIGHT));
+                    SnowWarItemProperties.furniCollisionHeight(item.getBaseItem().getHeight());
 
             builder.append(name)
                     .append(' ')
@@ -167,7 +163,7 @@ public class SnowWarSaveCommand extends Command {
      * into a space and line separated list, so whitespace or a control character in it added tokens or whole rows
      * to the public layout.
      */
-    static String safeImageUrl(String value) {
+    public static String safeImageUrl(String value) {
         if (value == null) return "";
 
         String url = value.trim();
@@ -207,11 +203,20 @@ public class SnowWarSaveCommand extends Command {
     }
 
     /**
-     * Reverse lookup: which SnowWar map id uses this room model? Map ids are
-     * small (1..9); checking the configured name for each avoids storing a
-     * second mapping.
+     * Reverse lookup: which SnowWar arena uses this room model? The catalogue
+     * answers for the official and the staff-built arenas; the 1..9 scan covers
+     * a model a hotel mapped by hand through gamecenter.snowwar.map.model.N.
      */
     private int findMapIdForModel(String modelName) {
+        if (modelName == null || modelName.isEmpty()) {
+            return -1;
+        }
+
+        int arenaId = SnowWarManager.getInstance().findArenaIdByModel(modelName);
+        if (arenaId > 0) {
+            return arenaId;
+        }
+
         for (int mapId = 1; mapId <= 9; mapId++) {
             if (SnowWarMapsManager.getModelName(mapId).equalsIgnoreCase(modelName)) {
                 return mapId;

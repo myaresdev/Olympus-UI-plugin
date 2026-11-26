@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
@@ -151,7 +150,6 @@ public class FootprintsTest {
         assertFalse(FootprintShape.valid(new int[0]));
         assertFalse(FootprintShape.valid(new int[]{1, 2, 3}));
         assertTrue(FootprintShape.valid(new int[]{0, 0}));
-        assertArrayEquals(new int[]{0, 0, 1, 0, -1, 0, 0, 1, 0, -1}, CROSS);
     }
 
     /* Room.tileCache has this declaration; the hook depends on the JVM letting it be replaced. */

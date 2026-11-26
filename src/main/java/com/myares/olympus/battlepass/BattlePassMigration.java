@@ -209,6 +209,11 @@ public final class BattlePassMigration {
         return ids;
     }
 
+    /* The currency of the diamond rewards: the hotel's seasonal one. */
+    private static int diamondsType() {
+        return Emulator.getConfig().getInt("seasonal.primary.type", 5);
+    }
+
     private static void seedFirstSeason(Connection connection) throws SQLException {
         int now = Emulator.getIntUnixTimestamp();
         int seasonId;
@@ -227,7 +232,7 @@ public final class BattlePassMigration {
             }
         }
 
-        int diamondsType = Emulator.getConfig().getInt("seasonal.primary.type", 5);
+        int diamondsType = diamondsType();
 
         try (PreparedStatement statement = connection.prepareStatement(
                 "INSERT INTO `" + TIERS_TABLE + "` (`season_id`, `level`, `xp_required`, `reward_type`, `amount`, `points_type`, `data`) VALUES (?, ?, ?, ?, ?, ?, ?)")) {
@@ -281,7 +286,7 @@ public final class BattlePassMigration {
 
         if (free.isEmpty()) return;
 
-        int diamondsType = Emulator.getConfig().getInt("seasonal.primary.type", 5);
+        int diamondsType = diamondsType();
 
         try (PreparedStatement statement = connection.prepareStatement(
                 "INSERT IGNORE INTO `" + TIERS_TABLE + "` (`season_id`, `level`, `premium`, `xp_required`, `reward_type`, `amount`, `points_type`, `data`) VALUES (?, ?, 1, ?, ?, ?, ?, '')")) {

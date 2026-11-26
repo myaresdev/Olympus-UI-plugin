@@ -187,7 +187,8 @@ public final class BadgeAdmin {
         if (current != null) return current;
 
         synchronized (BadgeAdmin.class) {
-            if (manual != null) return manual;
+            current = manual;
+            if (current != null) return current;
 
             Map<String, String> loaded = new HashMap<>();
 
@@ -199,10 +200,13 @@ public final class BadgeAdmin {
                 }
             } catch (SQLException e) {
                 LOGGER.error("Olympus UI -> could not load the manual badge rarities", e);
+                // Not kept: the next lookup reads the table again instead of hiding the staff's choices until a restart.
+                return Collections.emptyMap();
             }
 
-            manual = Collections.unmodifiableMap(loaded);
-            return manual;
+            current = Collections.unmodifiableMap(loaded);
+            manual = current;
+            return current;
         }
     }
 
@@ -239,11 +243,10 @@ public final class BadgeAdmin {
             throw new CustomBadgeException("database", "The rarity could not be saved.");
         }
 
+        // Read again on the next lookup: patching a copy that failed to load would keep only this badge.
+        // Under the lock, so a load that started before the write cannot put its older copy back.
         synchronized (BadgeAdmin.class) {
-            Map<String, String> next = new HashMap<>(manualRarities());
-            if (tier.isEmpty()) next.remove(code);
-            else next.put(code, tier);
-            manual = Collections.unmodifiableMap(next);
+            manual = null;
         }
 
         BadgeLeaderboard.invalidate();
@@ -379,7 +382,7 @@ public final class BadgeAdmin {
             if (!directory.isEmpty()) {
                 try {
                     codes = listCodes(Paths.get(directory));
-                } catch (IOException e) {
+                } catch (IOException | InvalidPathException e) {
                     LOGGER.error("Olympus UI -> could not list the badge folder {}", directory, e);
                 }
             }

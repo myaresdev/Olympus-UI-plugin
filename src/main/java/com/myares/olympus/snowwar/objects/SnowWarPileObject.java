@@ -4,7 +4,6 @@
  */
 package com.myares.olympus.snowwar.objects;
 
-import com.myares.olympus.snowwar.SnowWarActivityState;
 import com.myares.olympus.snowwar.SnowWarAttributes;
 import com.myares.olympus.snowwar.SnowWarConstants;
 import com.myares.olympus.snowwar.SnowWarMath;
@@ -39,12 +38,7 @@ public class SnowWarPileObject extends SnowWarGameObject {
     public boolean canPlayerPickup(SnowWarAttributes attributes) {
         int distance = Math.abs(attributes.getCurrentPosition().getX() - this.x)
                 + Math.abs(attributes.getCurrentPosition().getY() - this.y);
-        return distance == 1
-                && !attributes.isWalking()
-                && (attributes.getActivityState() == SnowWarActivityState.NORMAL
-                        || attributes.getActivityState() == SnowWarActivityState.INVINCIBLE)
-                && this.snowballCount > this.reservedPickups
-                && attributes.getSnowballCount().get() < SnowWarConstants.MAX_SNOWBALLS;
+        return distance == 1 && attributes.canPickUpSnowball() && this.snowballCount > this.reservedPickups;
     }
 
     public void reservePickup() {

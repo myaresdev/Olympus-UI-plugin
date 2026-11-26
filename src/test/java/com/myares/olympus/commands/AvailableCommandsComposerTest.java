@@ -8,10 +8,10 @@ import com.myares.olympus.OlympusUiPlugin;
 import io.netty.buffer.ByteBuf;
 import org.junit.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 
+import static com.myares.olympus.PacketReader.readString;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -27,12 +27,6 @@ public class AvailableCommandsComposerTest {
                 return true;
             }
         };
-    }
-
-    private static String readString(ByteBuf buf) {
-        byte[] data = new byte[buf.readShort()];
-        buf.readBytes(data);
-        return new String(data, StandardCharsets.UTF_8);
     }
 
     @Test

@@ -23,8 +23,9 @@ import org.slf4j.LoggerFactory;
 import com.eu.habbo.Emulator;
 import com.myares.olympus.snowwar.mapping.SnowWarMap;
 import com.myares.olympus.snowwar.mapping.SnowWarMapsManager;
-import com.eu.habbo.habbohotel.rooms.Room;
 import com.eu.habbo.habbohotel.users.Habbo;
+import com.eu.habbo.messages.ServerMessage;
+import com.eu.habbo.messages.outgoing.MessageComposer;
 import com.myares.olympus.snowwar.gamecenter.Game2GameCancelledComposer;
 import com.myares.olympus.snowwar.gamecenter.Game2InArenaQueueComposer;
 import com.myares.olympus.snowwar.gamecenter.Game2UserBlockedComposer;
@@ -34,7 +35,7 @@ import com.myares.olympus.snowwar.outgoing.SnowStormGamesInformationComposer;
 import com.myares.olympus.snowwar.outgoing.SnowStormGamesLeftComposer;
 import com.myares.olympus.snowwar.outgoing.SnowStormGenericErrorComposer;
 import com.myares.olympus.snowwar.outgoing.SnowStormLobbyTeamsComposer;
-import com.myares.olympus.snowwar.outgoing.SnowStormQuePositionComposer;
+import com.myares.olympus.snowwar.outgoing.SnowStormQueuePositionComposer;
 import com.myares.olympus.snowwar.outgoing.SnowStormStartLobbyCounterComposer;
 
 /**
@@ -48,9 +49,6 @@ public class SnowWarManager {
      * permissions column gating the custom arena builder (highest rank by default).
      */
     public static final String BUILD_PERMISSION = "acc_snowwar_arena_build";
-
-    /** Official arenas from the original GameCenter SnowWar implementation. */
-    public static final List<Integer> ARENA_IDS = List.of(8, 9, 11);
 
     // Eager, immutable singleton: construction is cheap (collections only,
     // config is read lazily per use) and a final field keeps the class free
@@ -89,10 +87,12 @@ public class SnowWarManager {
     private final AtomicInteger gamesPlayed = new AtomicInteger(0);
 
     private volatile boolean countdownRunning = false;
+    // Bumped whenever a countdown starts or is cancelled: a tick scheduled for an older one stops.
+    private final AtomicInteger countdownGeneration = new AtomicInteger(0);
     // Game2InArenaQueue positions were sent and not cleared yet.
     private volatile boolean arenaQueueActive = false;
     private volatile int countdownSeconds = 0;
-    private volatile int selectedArenaId = ARENA_IDS.get(0);
+    private volatile int selectedArenaId = SnowWarArenaRepository.OFFICIAL_ARENAS.get(0).id();
     private volatile List<SnowWarArenaDefinition> availableArenas;
 
     private static final long LEADERBOARD_CACHE_MS = 10_000L;
@@ -295,6 +295,10 @@ public class SnowWarManager {
         return this.arenas.find(arenaId);
     }
 
+    public int findArenaIdByModel(String modelName) {
+        return this.arenas.findIdByModel(modelName);
+    }
+
     public boolean publishArena(int arenaId, int userId, String name) {
         return this.arenas.publish(arenaId, userId, name);
     }
@@ -330,13 +334,6 @@ public class SnowWarManager {
         this.userGames.remove(userId, game);
     }
 
-    /**
-     * Generic per-user flood cap across every SnowWar packet. Fixed-window
-     * counter: at most PACKET_FLOOD_MAX_PER_WINDOW packets per
-     * PACKET_FLOOD_WINDOW_MS. Returns false when the packet should be dropped.
-     * This is a blanket backstop on top of the per-action cooldowns, so a mix
-     * of packet types can't be spun in a tight loop.
-     */
     /** True at most once a minute per user, so a misbehaving client cannot flood the log. */
     public boolean shouldReportMalformed(int userId) {
         long now = System.currentTimeMillis();
@@ -348,6 +345,13 @@ public class SnowWarManager {
         return true;
     }
 
+    /**
+     * Generic per-user flood cap across every SnowWar packet. Fixed-window
+     * counter: at most PACKET_FLOOD_MAX_PER_WINDOW packets per
+     * PACKET_FLOOD_WINDOW_MS. Returns false when the packet should be dropped.
+     * This is a blanket backstop on top of the per-action cooldowns, so a mix
+     * of packet types can't be spun in a tight loop.
+     */
     public boolean allowPacket(int userId) {
         long now = System.currentTimeMillis();
         long[] window = this.packetWindows.computeIfAbsent(userId, id -> new long[] {now, 0});
@@ -519,7 +523,7 @@ public class SnowWarManager {
         if (index < 0) {
             return;
         }
-        this.send(user, new SnowStormQuePositionComposer(index + 1, queued.size()));
+        this.send(user, new SnowStormQueuePositionComposer(index + 1, queued.size()));
     }
 
     private void broadcastQueuePositions() {
@@ -529,7 +533,7 @@ public class SnowWarManager {
         for (Integer userId : queued) {
             Habbo user = this.onlineUser(userId);
             if (user != null) {
-                this.send(user, new SnowStormQuePositionComposer(position, queued.size()));
+                this.send(user, new SnowStormQueuePositionComposer(position, queued.size()));
             }
             position++;
         }
@@ -579,11 +583,11 @@ public class SnowWarManager {
         this.broadcastToQueue(new Game2InArenaQueueComposer(-1));
     }
 
-    private void broadcastToQueue(com.eu.habbo.messages.outgoing.MessageComposer composer) {
-        com.eu.habbo.messages.ServerMessage message = composer.compose();
+    private void broadcastToQueue(MessageComposer composer) {
+        ServerMessage message = composer.compose();
 
         for (Integer userId : this.getQueueSnapshot()) {
-            Habbo user = Emulator.getGameEnvironment().getHabboManager().getHabbo(userId);
+            Habbo user = this.onlineUser(userId);
             if (user != null && user.getClient() != null) {
                 user.getClient().sendResponse(message);
             }
@@ -622,11 +626,28 @@ public class SnowWarManager {
 
         this.broadcastToQueue(new SnowStormStartLobbyCounterComposer(this.countdownSeconds));
 
-        schedule(this::countdownTick, 1000);
+        int generation = this.countdownGeneration.incrementAndGet();
+        schedule(() -> this.countdownTick(generation), 1000);
     }
 
-    private void countdownTick() {
+    /**
+     * AIR Game2GameCancelled (3493): the countdown had already started, so the
+     * waiting clients drop back to the hub instead of sitting on a frozen
+     * counter.
+     */
+    private synchronized void cancelCountdown() {
         if (!this.countdownRunning) {
+            return;
+        }
+
+        this.countdownRunning = false;
+        this.countdownGeneration.incrementAndGet();
+        this.broadcastToQueue(new Game2GameCancelledComposer());
+        this.broadcastQueuePositions();
+    }
+
+    private void countdownTick(int generation) {
+        if (!this.countdownRunning || generation != this.countdownGeneration.get()) {
             return;
         }
 
@@ -634,7 +655,7 @@ public class SnowWarManager {
         List<Integer> offline = new ArrayList<>();
         synchronized (this.queue) {
             this.queue.removeIf(userId -> {
-                boolean gone = Emulator.getGameEnvironment().getHabboManager().getHabbo(userId) == null;
+                boolean gone = this.onlineUser(userId) == null;
                 if (gone) {
                     offline.add(userId);
                 }
@@ -648,12 +669,7 @@ public class SnowWarManager {
         }
 
         if (this.getQueueSize() < this.getMinimumPlayers()) {
-            this.countdownRunning = false;
-            // AIR Game2GameCancelled (3493): the countdown had already started
-            // and the lobby fell apart, so the waiting clients drop back to the
-            // hub instead of sitting on a frozen counter.
-            this.broadcastToQueue(new Game2GameCancelledComposer());
-            this.broadcastQueuePositions();
+            this.cancelCountdown();
             return;
         }
 
@@ -672,7 +688,7 @@ public class SnowWarManager {
         // Re-send the (possibly changed) line-up each tick so a player who
         // joined/left the queue during the countdown is reflected live.
         this.broadcastLobbyTeams();
-        schedule(this::countdownTick, 1000);
+        schedule(() -> this.countdownTick(generation), 1000);
     }
 
     /**
@@ -687,7 +703,7 @@ public class SnowWarManager {
             if (roster.size() >= this.getMaximumMatchPlayers()) {
                 break;
             }
-            Habbo user = Emulator.getGameEnvironment().getHabboManager().getHabbo(userId);
+            Habbo user = this.onlineUser(userId);
             if (user != null) {
                 roster.add(user);
             }
@@ -800,7 +816,7 @@ public class SnowWarManager {
                     break;
                 }
 
-                Habbo user = Emulator.getGameEnvironment().getHabboManager().getHabbo(userId);
+                Habbo user = this.onlineUser(userId);
                 if (user == null) {
                     this.queue.remove(userId);
                     this.charges.refundIfPaid(userId);
@@ -936,7 +952,7 @@ public class SnowWarManager {
         if (previousDraft != null) {
             this.arenas.discardDraft(previousDraft, userId);
         }
-        this.countdownRunning = false;
+        this.cancelCountdown();
         this.endAllGames();
         this.send(user, new SnowStormEditorDataComposer(map, draft.name()));
     }
@@ -952,10 +968,6 @@ public class SnowWarManager {
         if (this.clearEditor(user.getHabboInfo().getId()) && this.editorArenas.isEmpty()) {
             this.maybeStartCountdown();
         }
-    }
-
-    public boolean isEditing() {
-        return !this.editorArenas.isEmpty();
     }
 
     public boolean canSaveEditorArena(int userId, int arenaId) {
@@ -977,7 +989,7 @@ public class SnowWarManager {
                 arenas.stream().filter(SnowWarArenaDefinition::official).toList();
         List<SnowWarArenaDefinition> pool = official.isEmpty() ? arenas : official;
         if (pool.isEmpty()) {
-            return ARENA_IDS.get(0);
+            return SnowWarArenaRepository.OFFICIAL_ARENAS.get(0).id();
         }
         return pool.get(ThreadLocalRandom.current().nextInt(pool.size())).id();
     }
@@ -1006,54 +1018,6 @@ public class SnowWarManager {
         }
     }
 
-    /**
-     * The arena editor is a normal room built on the SnowWar room model, so
-     * furniture can be placed with the standard room tools. The first room
-     * using the model is reused; otherwise one is created for the editor.
-     */
-    public Room getOrCreateEditorRoom(Habbo user, int mapId) {
-        String modelName = SnowWarMapsManager.getModelName(mapId);
-
-        int roomId = 0;
-        try (java.sql.Connection connection = this.openConnection();
-                java.sql.PreparedStatement statement =
-                        connection.prepareStatement("SELECT id FROM rooms WHERE model = ? ORDER BY id LIMIT 1")) {
-            statement.setString(1, modelName);
-            try (java.sql.ResultSet set = statement.executeQuery()) {
-                if (set.next()) {
-                    roomId = set.getInt("id");
-                }
-            }
-        } catch (java.sql.SQLException e) {
-            LOGGER.error("Failed to look up the SnowWar editor room.", e);
-            return null;
-        }
-
-        if (roomId > 0) {
-            return Emulator.getGameEnvironment().getRoomManager().loadRoom(roomId);
-        }
-
-        Room room = Emulator.getGameEnvironment()
-                .getRoomManager()
-                .createRoom(
-                        user.getHabboInfo().getId(),
-                        user.getHabboInfo().getUsername(),
-                        "SnowStorm Arena Editor",
-                        "Place furniture to design the SnowStorm arena, then use :snowwarsave to publish it.",
-                        modelName,
-                        25,
-                        0,
-                        0);
-
-        if (room == null) {
-            LOGGER.error(
-                    "Failed to create the SnowWar editor room with model '{}'. Is the room_models row present?",
-                    modelName);
-        }
-
-        return room;
-    }
-
     public void onGameFinished(SnowWarGame game) {
         this.games.remove(game.getId());
         this.userGames.entrySet().removeIf(entry -> entry.getValue() == game);
@@ -1062,7 +1026,7 @@ public class SnowWarManager {
         this.maybeStartCountdown();
     }
 
-    private void send(Habbo user, com.eu.habbo.messages.outgoing.MessageComposer composer) {
+    private void send(Habbo user, MessageComposer composer) {
         if (user.getClient() != null) {
             user.getClient().sendResponse(composer);
         }

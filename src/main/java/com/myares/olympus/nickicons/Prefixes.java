@@ -227,14 +227,6 @@ public final class Prefixes {
         return Prefix.NONE;
     }
 
-    static Prefix active(List<Prefix> owned) {
-        for (Prefix prefix : owned) {
-            if (prefix.active) return prefix;
-        }
-
-        return Prefix.NONE;
-    }
-
     private static Prefix read(ResultSet set) throws SQLException {
         return new Prefix(set.getInt("id"), set.getString("text"), set.getString("color"), set.getString("icon"), set.getString("effect"), set.getString("font"),
                 set.getString("display_name"), set.getInt("catalog_prefix_id"), set.getInt("is_custom") == 1, set.getInt("points"), set.getInt("points_type"),

@@ -287,6 +287,16 @@ public class BattlePassManager {
         if (progress.hasClaimed(tier.getId())) return false;
         if (totalXp(season, progress, totalOnlineSeconds(userId, progress)) < tier.getXpRequired()) return false;
 
+        Item furni = BattlePassTier.REWARD_FURNI.equals(tier.getRewardType())
+                ? Emulator.getGameEnvironment().getItemManager().getItem(tier.getData())
+                : null;
+
+        // Checked before the claim is written: a recorded claim with nothing handed out could never be claimed again.
+        if (!tier.isDeliverable(furni != null)) {
+            LOGGER.error("Olympus UI -> Battle Pass tier {} cannot be handed out (reward '{}', data '{}')", tier.getId(), tier.getRewardType(), tier.getData());
+            return false;
+        }
+
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
              PreparedStatement statement = connection.prepareStatement(
                      "INSERT IGNORE INTO `olympus_battlepass_claims` (`user_id`, `tier_id`, `claimed_at`) VALUES (?, ?, ?)")) {
@@ -301,11 +311,11 @@ public class BattlePassManager {
             return false;
         }
 
-        giveReward(habbo, tier);
+        giveReward(habbo, tier, furni);
         return true;
     }
 
-    private void giveReward(Habbo habbo, BattlePassTier tier) {
+    private void giveReward(Habbo habbo, BattlePassTier tier, Item furni) {
         switch (tier.getRewardType()) {
             case BattlePassTier.REWARD_CREDITS:
                 habbo.giveCredits(tier.getAmount());
@@ -320,20 +330,13 @@ public class BattlePassManager {
                 habbo.addBadge(tier.getData());
                 break;
             case BattlePassTier.REWARD_FURNI:
-                Item base = Emulator.getGameEnvironment().getItemManager().getItem(tier.getData());
-
-                if (base == null) {
-                    LOGGER.error("Olympus UI -> Battle Pass tier {} rewards unknown furni '{}'", tier.getId(), tier.getData());
-                    return;
-                }
-
                 for (int i = 0; i < Math.max(1, tier.getAmount()); i++) {
-                    HabboItem item = Emulator.getGameEnvironment().getItemManager().createItem(habbo.getHabboInfo().getId(), base, 0, 0, "");
+                    HabboItem item = Emulator.getGameEnvironment().getItemManager().createItem(habbo.getHabboInfo().getId(), furni, 0, 0, "");
                     habbo.addFurniture(item);
                 }
                 break;
             default:
-                LOGGER.error("Olympus UI -> Battle Pass tier {} has unknown reward type '{}'", tier.getId(), tier.getRewardType());
+                throw new IllegalStateException("Battle Pass tier " + tier.getId() + " has reward type '" + tier.getRewardType() + "'");
         }
     }
 

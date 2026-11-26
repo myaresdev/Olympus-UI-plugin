@@ -53,23 +53,38 @@ final class BattlePassStore {
     }
 
     private static List<BattlePassSeason> readSeasons(Connection connection, PreparedStatement statement) throws SQLException {
-        List<Object[]> rows = new ArrayList<>();
+        List<SeasonRow> rows = new ArrayList<>();
 
         try (ResultSet set = statement.executeQuery()) {
             while (set.next()) {
-                rows.add(new Object[]{set.getInt("id"), set.getString("name"), set.getString("description"), set.getInt("starts_at"), set.getInt("ends_at")});
+                rows.add(new SeasonRow(set.getInt("id"), set.getString("name"), set.getString("description"), set.getInt("starts_at"), set.getInt("ends_at")));
             }
         }
 
         List<BattlePassSeason> seasons = new ArrayList<>();
 
-        for (Object[] row : rows) {
-            int id = (Integer) row[0];
-
-            seasons.add(new BattlePassSeason(id, (String) row[1], (String) row[2], (Integer) row[3], (Integer) row[4], loadTiers(connection, id), loadTasks(connection, id)));
+        for (SeasonRow row : rows) {
+            seasons.add(new BattlePassSeason(row.id, row.name, row.description, row.startsAt, row.endsAt, loadTiers(connection, row.id), loadTasks(connection, row.id)));
         }
 
         return seasons;
+    }
+
+    /* A season row, held until its result set is closed: the tiers and tasks are read on the same connection. */
+    private static final class SeasonRow {
+        final int id;
+        final String name;
+        final String description;
+        final int startsAt;
+        final int endsAt;
+
+        SeasonRow(int id, String name, String description, int startsAt, int endsAt) {
+            this.id = id;
+            this.name = name;
+            this.description = description;
+            this.startsAt = startsAt;
+            this.endsAt = endsAt;
+        }
     }
 
     private static List<BattlePassTier> loadTiers(Connection connection, int seasonId) throws SQLException {

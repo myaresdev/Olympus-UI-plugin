@@ -12,8 +12,10 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.eu.habbo.Emulator;
+import com.eu.habbo.habbohotel.GameEnvironment;
 import com.myares.olympus.snowwar.SnowWarConstants;
 import com.myares.olympus.snowwar.SnowWarManager;
+import com.myares.olympus.snowwar.SnowWarSaveCommand;
 import com.myares.olympus.snowwar.mapping.SnowWarItemProperties;
 import com.myares.olympus.snowwar.mapping.SnowWarMapsManager;
 import com.eu.habbo.habbohotel.items.Item;
@@ -64,7 +66,7 @@ public class SnowStormSaveEditorEvent extends MessageHandler {
             return;
         }
 
-        com.eu.habbo.habbohotel.GameEnvironment gameEnvironment = Emulator.getGameEnvironment();
+        GameEnvironment gameEnvironment = Emulator.getGameEnvironment();
         StringBuilder builder = new StringBuilder();
         List<int[]> itemPositions = new ArrayList<>();
         List<int[]> spawnPositions = new ArrayList<>();
@@ -77,8 +79,8 @@ public class SnowStormSaveEditorEvent extends MessageHandler {
             int y = this.packet.readInt();
             int rotation = this.packet.readInt();
             String imageUrl = this.packet.readString();
-            int offsetZ = this.packet.readInt();
-            int state = Math.max(0, this.packet.readInt());
+            int offsetZ = clamp(this.packet.readInt(), -SnowWarConstants.EDITOR_MAX_OFFSET_Z, SnowWarConstants.EDITOR_MAX_OFFSET_Z);
+            int state = clamp(this.packet.readInt(), 0, SnowWarConstants.EDITOR_MAX_STATE);
 
             if (name == null || name.trim().isEmpty()) {
                 continue;
@@ -94,9 +96,8 @@ public class SnowStormSaveEditorEvent extends MessageHandler {
                 return;
             }
             itemPositions.add(new int[] {x, y});
-            String normalizedImageUrl = imageUrl == null ? "" : imageUrl.trim();
-            if (normalizedImageUrl.length() > SnowWarConstants.EDITOR_MAX_IMAGE_URL_LENGTH
-                    || (!normalizedImageUrl.isEmpty() && containsWhitespace(normalizedImageUrl))) {
+            String normalizedImageUrl = editorImageUrl(imageUrl);
+            if (normalizedImageUrl == null) {
                 return;
             }
             boolean hasImage = !normalizedImageUrl.isEmpty();
@@ -118,7 +119,7 @@ public class SnowStormSaveEditorEvent extends MessageHandler {
             if (hasImage) {
                 // Room-ad backdrop furni: walkable, minimal collision.
                 walkableHeight = 0;
-                collisionHeight = 1150;
+                collisionHeight = SnowWarItemProperties.MIN_COLLISION_HEIGHT;
             } else if (SnowWarItemProperties.isKnownItem(name)) {
                 walkableHeight = SnowWarItemProperties.getWalkableHeight(name);
                 collisionHeight = SnowWarItemProperties.getCollisionHeight(name);
@@ -128,17 +129,16 @@ public class SnowStormSaveEditorEvent extends MessageHandler {
                 // and solid furni block, matching how it behaves in game.
                 Item base = gameEnvironment.getItemManager().getItem(name);
                 if (base != null) {
-                    boolean walkable = base.allowWalk() || base.allowSit();
-                    walkableHeight = walkable ? 0 : 3;
-                    collisionHeight = Math.max(1150, (int) Math.round(base.getHeight() * 2300));
+                    walkableHeight = SnowWarItemProperties.furniWalkableHeight(base);
+                    collisionHeight = SnowWarItemProperties.furniCollisionHeight(base.getHeight());
                     // Clamp the saved state to the furni's real state range
                     // (items_base.interaction_modes_count) so a tampered client
                     // can't persist a state past the last one.
                     state = Math.min(state, Math.max(0, base.getStateCount() - 1));
                 } else {
                     // Truly unknown classname: treat as a solid tree-sized obstacle.
-                    walkableHeight = 3;
-                    collisionHeight = 4600;
+                    walkableHeight = SnowWarItemProperties.BLOCKING_WALKABLE_HEIGHT;
+                    collisionHeight = SnowWarItemProperties.UNKNOWN_COLLISION_HEIGHT;
                 }
             }
 
@@ -254,7 +254,7 @@ public class SnowStormSaveEditorEvent extends MessageHandler {
                             : "UPDATE room_models SET public_items = ? WHERE name = ?")) {
                 statement.setString(1, builder.toString());
                 if (writeHeightmap) {
-                    statement.setString(2, heightmap.toString());
+                    statement.setString(2, heightmap);
                     statement.setString(3, modelName);
                 } else {
                     statement.setString(2, modelName);
@@ -263,13 +263,19 @@ public class SnowStormSaveEditorEvent extends MessageHandler {
             }
         }
 
-        if (updated != 1
-                || !SnowWarManager.getInstance()
-                        .publishArena(mapId, user.getHabboInfo().getId(), arenaName)) {
+        if (updated == 0) {
+            LOGGER.warn("SnowWar arena {}: room model '{}' is missing, nothing was saved.", mapId, modelName);
             return;
         }
 
+        // The layout is stored from here on: the cached map goes even when the catalogue row could not be published.
         SnowWarMapsManager.invalidate(mapId);
+
+        if (!SnowWarManager.getInstance().publishArena(mapId, user.getHabboInfo().getId(), arenaName)) {
+            LOGGER.warn("SnowWar arena {} ('{}'): the layout was saved but the arena could not be published.", mapId, modelName);
+            return;
+        }
+
         SnowWarManager.getInstance().onArenaPublished();
 
         LOGGER.info(
@@ -290,6 +296,27 @@ public class SnowStormSaveEditorEvent extends MessageHandler {
             return "Custom Arena " + mapId;
         }
         return name.substring(0, Math.min(name.length(), 64));
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    /**
+     * The ad image of an editor item: "" when it has none, null when what was
+     * sent is not a plain web URL that fits one token of the layout line.
+     */
+    static String editorImageUrl(String sent) {
+        String trimmed = sent == null ? "" : sent.trim();
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+        if (trimmed.length() > SnowWarConstants.EDITOR_MAX_IMAGE_URL_LENGTH) {
+            return null;
+        }
+
+        String safe = SnowWarSaveCommand.safeImageUrl(trimmed);
+        return safe.isEmpty() ? null : safe;
     }
 
     static List<String> normalizeHeightmapRows(List<String> rows) {

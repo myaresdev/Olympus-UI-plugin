@@ -16,7 +16,7 @@ public class SnowWarRayGunParityTest {
         SnowWarItem rayGun = new SnowWarItem("ads_igorraygun", 10, 10, 2);
         rayGun.setSize(1, 2);
         SnowWarMap map =
-                new SnowWarMap(1, Collections.nCopies(30, "0".repeat(30)), List.of(rayGun), List.of(), List.of());
+                new SnowWarMap(1, Collections.nCopies(30, "0".repeat(30)), List.of(rayGun), List.of());
         SnowWarAttributes attributes = new SnowWarAttributes();
         attributes.setCurrentPosition(new SnowWarPoint(9, 10));
         attributes.setRotation(2);
@@ -29,7 +29,7 @@ public class SnowWarRayGunParityTest {
         SnowWarItem rayGun = new SnowWarItem("ads_igorraygun", 41, 33, 6);
         rayGun.setSize(1, 2);
         SnowWarMap map =
-                new SnowWarMap(8, Collections.nCopies(50, "0".repeat(50)), List.of(rayGun), List.of(), List.of());
+                new SnowWarMap(8, Collections.nCopies(50, "0".repeat(50)), List.of(rayGun), List.of());
         SnowWarAttributes attributes = new SnowWarAttributes();
         attributes.setCurrentPosition(new SnowWarPoint(43, 33));
 

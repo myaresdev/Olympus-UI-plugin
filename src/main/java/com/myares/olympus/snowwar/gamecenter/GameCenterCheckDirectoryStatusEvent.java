@@ -21,7 +21,9 @@ public class GameCenterCheckDirectoryStatusEvent extends MessageHandler {
         int userId = this.client.getHabbo().getHabboInfo().getId();
         SnowWarManager manager = SnowWarManager.getInstance();
         this.client.sendResponse(new GameCenterDirectoryStatusComposer(
-                GameCenterDirectoryStatusComposer.STATUS_OK,
+                manager.isEnabled()
+                        ? GameCenterDirectoryStatusComposer.STATUS_OK
+                        : GameCenterDirectoryStatusComposer.STATUS_UNAVAILABLE,
                 manager.getBlockSecondsLeft(userId),
                 GAMES_PLAYED_NOT_TRACKED,
                 manager.getGamesLeft(userId)));

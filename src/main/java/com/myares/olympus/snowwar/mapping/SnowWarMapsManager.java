@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory;
 import com.eu.habbo.Emulator;
 import com.myares.olympus.snowwar.SnowWarArenaDefinition;
 import com.myares.olympus.snowwar.SnowWarManager;
+import com.myares.olympus.snowwar.SnowWarMigration;
 import com.myares.olympus.snowwar.SnowWarPoint;
 
 /**
@@ -141,74 +142,8 @@ public final class SnowWarMapsManager {
 
         List<SnowWarItem> items = new ArrayList<>();
         List<SnowWarPoint> machinePositions = new ArrayList<>();
-        List<SnowWarSpawnCluster> spawnClusters = new ArrayList<>();
 
-        if (publicItems != null) {
-            for (String line : publicItems.split("\\r\\n|\\r|\\n")) {
-                String[] parts = line.trim().split("\\s+");
-
-                if (parts.length >= 5 && parts[0].equalsIgnoreCase("spawn")) {
-                    spawnClusters.add(new SnowWarSpawnCluster(
-                            Integer.parseInt(parts[1]),
-                            Integer.parseInt(parts[2]),
-                            Integer.parseInt(parts[3]),
-                            Integer.parseInt(parts[4])));
-                    continue;
-                }
-
-                if (parts.length >= 3 && isMachineName(parts[0])) {
-                    addMachine(items, machinePositions, Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
-                    continue;
-                }
-
-                if (parts.length < 4) {
-                    continue;
-                }
-
-                String name = parts[0];
-                int x = Integer.parseInt(parts[1]);
-                int y = Integer.parseInt(parts[2]);
-                int rotation = Integer.parseInt(parts[3]);
-
-                if (parts.length >= 6) {
-                    // Tokens: name x y rot walkableHeight collisionHeight
-                    //   [imageUrl offsetZ] [state] [z=altitude]
-                    // A room-ad furni carries a non-numeric image URL at token 7;
-                    // a normal furni carries only the (numeric) multistate index
-                    // there, if any. AIR arena fixtures may append their native
-                    // 1600-units-per-floor altitude as z=..., which keeps stacked
-                    // SnowStorm blocks at the same elevation as the original.
-                    boolean hasImage = parts.length >= 7 && !isInteger(parts[6]);
-                    String imageUrl = hasImage ? parts[6] : "";
-                    int offsetZ = (hasImage && parts.length >= 8) ? parseIntSafe(parts[7]) : 0;
-                    int state = hasImage
-                            ? (parts.length >= 9 ? parseIntSafe(parts[8]) : 0)
-                            : (parts.length >= 7 ? parseIntSafe(parts[6]) : 0);
-                    for (String part : parts) {
-                        if (part.startsWith("z=")) {
-                            offsetZ = parseIntSafe(part.substring(2));
-                        }
-                    }
-                    SnowWarItem item = new SnowWarItem(
-                            name,
-                            x,
-                            y,
-                            rotation,
-                            Integer.parseInt(parts[4]),
-                            Integer.parseInt(parts[5]),
-                            imageUrl,
-                            offsetZ);
-                    item.setState(state);
-                    items.add(item);
-                } else if (SnowWarItemProperties.isKnownItem(name)) {
-                    items.add(new SnowWarItem(name, x, y, rotation));
-                } else {
-                    // Unknown classname without explicit heights: treat as a
-                    // solid tree-sized obstacle rather than dropping it.
-                    items.add(new SnowWarItem(name, x, y, rotation, 3, 4600));
-                }
-            }
-        }
+        readLayout(mapId, publicItems, items, machinePositions);
 
         // Official pile-only arenas ship an explicit `none` machine layout.
         // Custom arenas without a bundled layout retain Duckie's generated
@@ -219,30 +154,8 @@ public final class SnowWarMapsManager {
             generateRandomMachines(heightmapRows, items, machinePositions, DEFAULT_MACHINE_COUNT);
         }
 
-        // Spawn clusters are the only bundled fallback left; machines are
-        // generated above when absent.
-        try {
-            if (spawnClusters.isEmpty()) {
-                for (String cluster :
-                        readContent("arena_" + mapId + "_spawn_clusters.dat").split("\\|")) {
-                    String[] parts = cluster.trim().split("\\s+");
-                    if (parts.length < 4) {
-                        continue;
-                    }
-                    spawnClusters.add(new SnowWarSpawnCluster(
-                            Integer.parseInt(parts[0]),
-                            Integer.parseInt(parts[1]),
-                            Integer.parseInt(parts[2]),
-                            Integer.parseInt(parts[3])));
-                }
-            }
-        } catch (IOException e) {
-            LOGGER.warn("SnowWar map {}: no bundled machine/spawn fallback available.", mapId);
-        }
-
-        // Spawn clusters are optional since spawns are picked as random
-        // spread-out walkable tiles. Machines are optional too: Dragon Cave
-        // and Fight Night use their official snowball piles instead.
+        // Machines are optional: Dragon Cave and Fight Night use their
+        // official snowball piles instead.
         if (machinePositions.isEmpty() && !hasBundledMachineLayout) {
             LOGGER.error("SnowWar map {}: room_models row '{}' is missing snowball machines.", mapId, modelName);
             return null;
@@ -251,14 +164,13 @@ public final class SnowWarMapsManager {
         applyItemSizes(items);
 
         LOGGER.info(
-                "Loaded SnowWar map {} from room_models '{}' ({} items, {} machines, {} spawn clusters).",
+                "Loaded SnowWar map {} from room_models '{}' ({} items, {} machines).",
                 mapId,
                 modelName,
                 items.size(),
-                machinePositions.size(),
-                spawnClusters.size());
+                machinePositions.size());
 
-        return new SnowWarMap(mapId, heightmapRows, items, machinePositions, spawnClusters);
+        return new SnowWarMap(mapId, heightmapRows, items, machinePositions);
     }
 
     /**
@@ -296,7 +208,7 @@ public final class SnowWarMapsManager {
                     boolean passSnowball = n.startsWith("block_water") || n.startsWith("sw_fence");
                     item.setBlocksSnowball(!passSnowball && item.getWalkableHeight() > 0);
                 }
-                LOGGER.info(
+                LOGGER.debug(
                         "SnowWar item '{}' at ({},{}) rot {} -> size {}x{} (base found: {}, walkableHeight {})",
                         item.getName(),
                         item.getX(),
@@ -314,10 +226,6 @@ public final class SnowWarMapsManager {
         }
     }
 
-    /**
-     * True when the heightmap tile at (x,y) is real walkable ground (not a hole
-     * 'x'/'X' and in bounds). Machines are only placed on walkable ground.
-     */
     /**
      * The flat floor-tile props (basic/ice/water). A machine may be scattered on
      * top of these even when they are non-walkable (water), because they read as
@@ -337,6 +245,10 @@ public final class SnowWarMapsManager {
         return (((long) y) << 20) | (x & 0xFFFFFL);
     }
 
+    /**
+     * True when the heightmap tile at (x,y) is real walkable ground (not a hole
+     * 'x'/'X' and in bounds). Machines are only placed on walkable ground.
+     */
     private static boolean isWalkableGround(List<String> rows, int x, int y) {
         if (y < 0 || y >= rows.size()) {
             return false;
@@ -421,6 +333,96 @@ public final class SnowWarMapsManager {
         }
     }
 
+    /**
+     * Reads the stored layout lines. A line with a malformed number is skipped
+     * and reported, so one bad row does not take the whole arena down.
+     */
+    static void readLayout(
+            int mapId,
+            String publicItems,
+            List<SnowWarItem> items,
+            List<SnowWarPoint> machinePositions) {
+        if (publicItems == null) {
+            return;
+        }
+
+        for (String line : publicItems.split("\\r\\n|\\r|\\n")) {
+            try {
+                readLayoutLine(line.trim().split("\\s+"), items, machinePositions);
+            } catch (NumberFormatException e) {
+                LOGGER.warn("SnowWar map {}: skipped the malformed layout line '{}'.", mapId, line.trim());
+            }
+        }
+    }
+
+    private static void readLayoutLine(
+            String[] parts,
+            List<SnowWarItem> items,
+            List<SnowWarPoint> machinePositions) {
+        // Older saves carry spawn lines; players start on random spread-out tiles instead.
+        if (parts[0].equalsIgnoreCase("spawn")) {
+            return;
+        }
+
+        if (parts.length >= 3 && isMachineName(parts[0])) {
+            addMachine(items, machinePositions, Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
+            return;
+        }
+
+        if (parts.length < 4) {
+            return;
+        }
+
+        String name = parts[0];
+        int x = Integer.parseInt(parts[1]);
+        int y = Integer.parseInt(parts[2]);
+        int rotation = Integer.parseInt(parts[3]);
+
+        if (parts.length >= 6) {
+            // Tokens: name x y rot walkableHeight collisionHeight
+            //   [imageUrl offsetZ] [state] [z=altitude]
+            // A room-ad furni carries a non-numeric image URL at token 7;
+            // a normal furni carries only the (numeric) multistate index
+            // there, if any. AIR arena fixtures may append their native
+            // 1600-units-per-floor altitude as z=..., which keeps stacked
+            // SnowStorm blocks at the same elevation as the original.
+            boolean hasImage = parts.length >= 7 && !isInteger(parts[6]);
+            String imageUrl = hasImage ? parts[6] : "";
+            int offsetZ = (hasImage && parts.length >= 8) ? parseIntSafe(parts[7]) : 0;
+            int state = hasImage
+                    ? (parts.length >= 9 ? parseIntSafe(parts[8]) : 0)
+                    : (parts.length >= 7 ? parseIntSafe(parts[6]) : 0);
+            for (String part : parts) {
+                if (part.startsWith("z=")) {
+                    offsetZ = parseIntSafe(part.substring(2));
+                }
+            }
+            SnowWarItem item = new SnowWarItem(
+                    name,
+                    x,
+                    y,
+                    rotation,
+                    Integer.parseInt(parts[4]),
+                    Integer.parseInt(parts[5]),
+                    imageUrl,
+                    offsetZ);
+            item.setState(state);
+            items.add(item);
+        } else if (SnowWarItemProperties.isKnownItem(name)) {
+            items.add(new SnowWarItem(name, x, y, rotation));
+        } else {
+            // Unknown classname without explicit heights: treat as a
+            // solid tree-sized obstacle rather than dropping it.
+            items.add(new SnowWarItem(
+                    name,
+                    x,
+                    y,
+                    rotation,
+                    SnowWarItemProperties.BLOCKING_WALKABLE_HEIGHT,
+                    SnowWarItemProperties.UNKNOWN_COLLISION_HEIGHT));
+        }
+    }
+
     private static int parseIntSafe(String value) {
         try {
             return Integer.parseInt(value.trim());
@@ -499,35 +501,15 @@ public final class SnowWarMapsManager {
                 generateRandomMachines(heightmapRows, items, machinePositions, DEFAULT_MACHINE_COUNT);
             }
 
-            List<SnowWarSpawnCluster> spawnClusters = new ArrayList<>();
-            try {
-                String spawnsContent = readContent("arena_" + mapId + "_spawn_clusters.dat");
-                for (String cluster : spawnsContent.split("\\|")) {
-                    String[] parts = cluster.trim().split("\\s+");
-                    if (parts.length < 4) {
-                        continue;
-                    }
-
-                    spawnClusters.add(new SnowWarSpawnCluster(
-                            Integer.parseInt(parts[0]),
-                            Integer.parseInt(parts[1]),
-                            Integer.parseInt(parts[2]),
-                            Integer.parseInt(parts[3])));
-                }
-            } catch (IOException ignored) {
-                // Spawn clusters are optional; SnowWarMap spreads players over walkable tiles.
-            }
-
             applyItemSizes(items);
 
             LOGGER.info(
-                    "Loaded SnowWar map {} ({} items, {} machines, {} spawn clusters).",
+                    "Loaded SnowWar map {} ({} items, {} machines).",
                     mapId,
                     items.size(),
-                    machinePositions.size(),
-                    spawnClusters.size());
+                    machinePositions.size());
 
-            return new SnowWarMap(mapId, heightmapRows, items, machinePositions, spawnClusters);
+            return new SnowWarMap(mapId, heightmapRows, items, machinePositions);
         } catch (Exception e) {
             LOGGER.error("Failed to load SnowWar map " + mapId + ".", e);
             return null;
@@ -550,7 +532,7 @@ public final class SnowWarMapsManager {
         int offsetZ;
         switch (mapId) {
             case 8:
-                configKey = "gamecenter.snowwar.artic.bg";
+                configKey = SnowWarMigration.ARCTIC_BACKGROUND;
                 y = 19;
                 offsetZ = 10000;
                 break;

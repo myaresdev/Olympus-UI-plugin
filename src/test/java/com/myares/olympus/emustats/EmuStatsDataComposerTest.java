@@ -4,20 +4,14 @@ import com.eu.habbo.messages.ServerMessage;
 import io.netty.buffer.ByteBuf;
 import org.junit.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import static com.myares.olympus.PacketReader.readString;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class EmuStatsDataComposerTest {
-    private static String readString(ByteBuf buf) {
-        byte[] data = new byte[buf.readShort()];
-        buf.readBytes(data);
-        return new String(data, StandardCharsets.UTF_8);
-    }
-
     private static ByteBuf body(EmuStats.Snapshot snapshot) {
         ServerMessage message = new ServerMessage(EmuStats.DATA);
         EmuStatsDataComposer.write(message, snapshot);

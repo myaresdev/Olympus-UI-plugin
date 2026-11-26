@@ -6,12 +6,22 @@ package com.myares.olympus.snowwar.mapping;
 
 import java.util.HashMap;
 import java.util.Map;
+import com.eu.habbo.habbohotel.items.Item;
 
 /**
  * Registry of item collision properties (README 5.6).
  * walkableHeight is used by the pathfinder, collisionHeight by snowball physics.
  */
 public final class SnowWarItemProperties {
+
+    /** Collision height of one tile of furni height (block_basic). */
+    public static final int COLLISION_PER_TILE_HEIGHT = 2300;
+    /** The lowest collision a placed furni gets: half a tile, like a fence. */
+    public static final int MIN_COLLISION_HEIGHT = COLLISION_PER_TILE_HEIGHT / 2;
+    /** Walkable height the pathfinder cannot cross. */
+    public static final int BLOCKING_WALKABLE_HEIGHT = 3;
+    /** A classname nothing is known about counts as a solid, tree-sized obstacle. */
+    public static final int UNKNOWN_COLLISION_HEIGHT = 2 * COLLISION_PER_TILE_HEIGHT;
 
     private static final Map<String, int[]> PROPERTIES = new HashMap<>();
 
@@ -90,6 +100,15 @@ public final class SnowWarItemProperties {
     public static int getCollisionHeight(String itemName) {
         int[] props = PROPERTIES.get(itemName);
         return props != null ? props[1] : -1;
+    }
+
+    /** Hotel furni keeps its room behaviour: rugs and seats stay walkable, the rest blocks. */
+    public static int furniWalkableHeight(Item base) {
+        return base.allowWalk() || base.allowSit() ? 0 : BLOCKING_WALKABLE_HEIGHT;
+    }
+
+    public static int furniCollisionHeight(double stackHeight) {
+        return Math.max(MIN_COLLISION_HEIGHT, (int) Math.round(stackHeight * COLLISION_PER_TILE_HEIGHT));
     }
 
     public static boolean isKnownItem(String itemName) {

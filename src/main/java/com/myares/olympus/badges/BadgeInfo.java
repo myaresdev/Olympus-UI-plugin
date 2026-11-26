@@ -13,7 +13,9 @@ import java.sql.SQLException;
  * Owner count and rarity of a badge (2895 in, 3228 out), shown by the badge display furni. The rarity
  * tiers follow the thresholds the official client advertises in {@code badge_leaderboard.info.rarity.*}:
  * unique = 1 owner, legendary up to 3, epic up to 10, rare up to 50, uncommon up to 200, common beyond.
- * A rarity picked in the badge manager wins; its mythical tier has no id here and shows as legendary.
+ * Legendary, epic and rare read the same settings as the badge leaderboard, so the furni and the board
+ * agree when a hotel changes them. A rarity picked in the badge manager wins; its mythical tier has no
+ * id here and shows as legendary.
  */
 public final class BadgeInfo {
     private static final Logger LOGGER = LoggerFactory.getLogger(BadgeInfo.class);
@@ -28,12 +30,16 @@ public final class BadgeInfo {
     public static final int RARITY_LEGENDARY = 4;
     public static final int RARITY_UNIQUE = 5;
 
+    /* users_badges.badge_code is a VARCHAR(32): a longer code cannot be owned by anyone. */
+    static final int MAX_CODE_LENGTH = 32;
+    private static final int UNCOMMON_MAX_OWNERS = 200;
+
     private BadgeInfo() {
     }
 
     public static int countOwners(String badgeCode) {
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
-             PreparedStatement statement = connection.prepareStatement("SELECT COUNT(*) AS owners FROM users_badges WHERE badge_code = ?")) {
+             PreparedStatement statement = connection.prepareStatement("SELECT COUNT(DISTINCT user_id) AS owners FROM users_badges WHERE badge_code = ?")) {
             statement.setString(1, badgeCode);
             try (ResultSet set = statement.executeQuery()) {
                 if (set.next()) return set.getInt("owners");
@@ -68,11 +74,19 @@ public final class BadgeInfo {
     }
 
     public static int rarityOf(int ownerCount) {
+        return rarityOf(
+                ownerCount,
+                BadgeLeaderboard.maxOwners("legendary", 3),
+                BadgeLeaderboard.maxOwners("epic", 10),
+                BadgeLeaderboard.maxOwners("rare", 50));
+    }
+
+    static int rarityOf(int ownerCount, int legendaryMax, int epicMax, int rareMax) {
         if (ownerCount <= 1) return RARITY_UNIQUE;
-        if (ownerCount <= 3) return RARITY_LEGENDARY;
-        if (ownerCount <= 10) return RARITY_EPIC;
-        if (ownerCount <= 50) return RARITY_RARE;
-        if (ownerCount <= 200) return RARITY_UNCOMMON;
+        if (ownerCount <= legendaryMax) return RARITY_LEGENDARY;
+        if (ownerCount <= epicMax) return RARITY_EPIC;
+        if (ownerCount <= rareMax) return RARITY_RARE;
+        if (ownerCount <= UNCOMMON_MAX_OWNERS) return RARITY_UNCOMMON;
         return RARITY_COMMON;
     }
 }

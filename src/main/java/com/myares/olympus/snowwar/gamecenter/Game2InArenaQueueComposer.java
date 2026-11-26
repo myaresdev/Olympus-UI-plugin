@@ -28,8 +28,4 @@ public class Game2InArenaQueueComposer extends MessageComposer {
         this.response.appendInt(this.position);
         return this.response;
     }
-
-    public int getPosition() {
-        return this.position;
-    }
 }

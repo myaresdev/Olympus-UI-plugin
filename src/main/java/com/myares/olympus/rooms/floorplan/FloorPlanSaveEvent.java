@@ -138,7 +138,8 @@ public class FloorPlanSaveEvent extends MessageHandler {
             layout.parse();
 
             if (layout.getDoorTile() == null) {
-                habbo.alert("Error");
+                this.client.sendResponse(new BubbleAlertComposer(BubbleAlertKeys.FLOORPLAN_EDITOR_ERROR.key,
+                        "${notification.floorplan_editor.error.message.entry_not_on_tile}"));
                 ((CustomRoomLayout) layout).needsUpdate(false);
                 Emulator.getGameEnvironment().getRoomManager().unloadRoom(room);
                 return;
@@ -183,12 +184,13 @@ public class FloorPlanSaveEvent extends MessageHandler {
             if (pickUpFurniOfRemovedTiles && change.removesTileUnder(area.x, area.y, area.width, area.height)) {
                 room.pickUpItem(item, null);
 
-                /* Still here when a plugin cancelled the pick up: it is then treated like a furni left in place. */
                 if (item.getRoomId() != room.getId()) {
                     /* pickUpItem saves on the thread pool, and the room is about to load its furni from the database again. */
                     item.run();
                     continue;
                 }
+
+                /* A plugin cancelled the pick up: the furni is treated like one left in place. */
             }
 
             staying.add(item);

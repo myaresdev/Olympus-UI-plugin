@@ -204,10 +204,6 @@ public final class NickIcons {
         return new UserIcons(owned, activeId, displayOrder);
     }
 
-    public static String activeIconKey(int userId) {
-        return load(userId).activeIconKey();
-    }
-
     public static void send(Habbo habbo) {
         if (habbo == null || habbo.getClient() == null) return;
 
@@ -276,19 +272,16 @@ public final class NickIcons {
         int userId = habbo.getHabboInfo().getId();
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
-            try (PreparedStatement statement = connection.prepareStatement("UPDATE `" + OWNED_TABLE + "` SET active = 0 WHERE user_id = ?")) {
-                statement.setInt(1, userId);
-                statement.executeUpdate();
+            if (iconId > 0 && !owns(connection, userId, iconId)) {
+                fail(habbo, "Non possiedi questa icona.");
+                return;
             }
-            if (iconId > 0) {
-                try (PreparedStatement statement = connection.prepareStatement("UPDATE `" + OWNED_TABLE + "` SET active = 1 WHERE user_id = ? AND icon_id = ?")) {
-                    statement.setInt(1, userId);
-                    statement.setInt(2, iconId);
-                    if (statement.executeUpdate() == 0) {
-                        fail(habbo, "Non possiedi questa icona.");
-                        return;
-                    }
-                }
+
+            // One statement moves the flag, so a failure cannot leave the player without the icon they had.
+            try (PreparedStatement statement = connection.prepareStatement("UPDATE `" + OWNED_TABLE + "` SET active = (icon_id = ?) WHERE user_id = ?")) {
+                statement.setInt(1, iconId);
+                statement.setInt(2, userId);
+                statement.executeUpdate();
             }
         } catch (SQLException e) {
             LOGGER.error("Olympus UI -> could not set active nick icon {} for user {}", iconId, userId, e);
@@ -298,6 +291,16 @@ public final class NickIcons {
 
         send(habbo);
         syncRoom(habbo);
+    }
+
+    private static boolean owns(Connection connection, int userId, int iconId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement("SELECT 1 FROM `" + OWNED_TABLE + "` WHERE user_id = ? AND icon_id = ?")) {
+            statement.setInt(1, userId);
+            statement.setInt(2, iconId);
+            try (ResultSet set = statement.executeQuery()) {
+                return set.next();
+            }
+        }
     }
 
     public static void setDisplayOrder(Habbo habbo, String displayOrder) {

@@ -4,6 +4,7 @@
  */
 package com.myares.olympus.snowwar.mapping;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -15,27 +16,27 @@ import com.myares.olympus.snowwar.SnowWarPoint;
  */
 public class SnowWarMap {
 
+    private static final int[][] STRAIGHT_STEPS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
     private final int mapId;
     private final List<String> heightmapRows;
     private final List<SnowWarItem> items;
     private final List<SnowWarPoint> machinePositions;
-    private final List<SnowWarSpawnCluster> spawnClusters;
 
     private final int sizeX;
     private final int sizeY;
     private final SnowWarTile[][] tiles;
+    private final boolean[][] playArea;
 
     public SnowWarMap(
             int mapId,
             List<String> heightmapRows,
             List<SnowWarItem> items,
-            List<SnowWarPoint> machinePositions,
-            List<SnowWarSpawnCluster> spawnClusters) {
+            List<SnowWarPoint> machinePositions) {
         this.mapId = mapId;
         this.heightmapRows = heightmapRows;
         this.items = items;
         this.machinePositions = machinePositions;
-        this.spawnClusters = spawnClusters;
 
         this.sizeY = heightmapRows.size();
         this.sizeX = heightmapRows.isEmpty() ? 0 : heightmapRows.get(0).length();
@@ -65,6 +66,58 @@ public class SnowWarMap {
                 this.tiles[x][y] = new SnowWarTile(x, y, blocked, itemsAtPosition);
             }
         }
+
+        this.playArea = this.largestWalkableArea();
+    }
+
+    /**
+     * The biggest stretch of tiles a player can walk across. A room model keeps
+     * its door as a lone walkable tile outside the arena (0,22 in Dragon Cave
+     * and Fight Night): whoever started there could never reach the game.
+     */
+    private boolean[][] largestWalkableArea() {
+        boolean[][] largest = new boolean[this.sizeX][this.sizeY];
+        int largestSize = 0;
+        boolean[][] visited = new boolean[this.sizeX][this.sizeY];
+
+        for (int startY = 0; startY < this.sizeY; startY++) {
+            for (int startX = 0; startX < this.sizeX; startX++) {
+                if (visited[startX][startY] || !this.tiles[startX][startY].isWalkable()) {
+                    continue;
+                }
+
+                boolean[][] area = new boolean[this.sizeX][this.sizeY];
+                int size = 0;
+                ArrayDeque<int[]> open = new ArrayDeque<>();
+                visited[startX][startY] = true;
+                open.add(new int[] {startX, startY});
+
+                while (!open.isEmpty()) {
+                    int[] tile = open.poll();
+                    area[tile[0]][tile[1]] = true;
+                    size++;
+
+                    for (int[] step : STRAIGHT_STEPS) {
+                        int x = tile[0] + step[0];
+                        int y = tile[1] + step[1];
+                        if (x < 0 || y < 0 || x >= this.sizeX || y >= this.sizeY) {
+                            continue;
+                        }
+                        if (visited[x][y] || !this.tiles[x][y].isWalkable()) {
+                            continue;
+                        }
+                        visited[x][y] = true;
+                        open.add(new int[] {x, y});
+                    }
+                }
+
+                if (size > largestSize) {
+                    largest = area;
+                    largestSize = size;
+                }
+            }
+        }
+        return largest;
     }
 
     public int getMapId() {
@@ -112,10 +165,6 @@ public class SnowWarMap {
         return this.machinePositions;
     }
 
-    public List<SnowWarSpawnCluster> getSpawnClusters() {
-        return this.spawnClusters;
-    }
-
     /**
      * Heightmap in wire format: rows separated by (char) 13.
      */
@@ -123,10 +172,6 @@ public class SnowWarMap {
         return String.join(String.valueOf((char) 13), this.heightmapRows);
     }
 
-    /**
-     * Picks a random walkable spawn tile inside the given spawn cluster,
-     * avoiding already occupied tiles.
-     */
     /**
      * Random spawn tile, spread out from already-assigned spawns: starts by
      * demanding a generous distance between players and relaxes the
@@ -141,7 +186,7 @@ public class SnowWarMap {
 
             for (int y = 0; y < this.sizeY; y++) {
                 for (int x = 0; x < this.sizeX; x++) {
-                    if (!this.tiles[x][y].isWalkable()) {
+                    if (!this.playArea[x][y]) {
                         continue;
                     }
 

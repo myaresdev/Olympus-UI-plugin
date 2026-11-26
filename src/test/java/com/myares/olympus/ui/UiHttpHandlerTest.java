@@ -187,8 +187,8 @@ public class UiHttpHandlerTest {
         assertEquals(403, status(get("/api/setup/assets-folder?dir=" + encoded(site))));
         assertTrue(check(site.getAbsolutePath()).get("ok").getAsBoolean());
         assertEquals(AssetsFolder.BADGES_UNUSABLE, check(withoutBadges.getAbsolutePath()).get("error").getAsString());
-        assertEquals(AssetsFolder.NOT_FOUND, check(new File(temp.getRoot(), "missing").getAbsolutePath()).get("error").getAsString());
-        assertEquals(AssetsFolder.NOT_FOUND, check("").get("error").getAsString());
+        assertEquals(FolderPaths.NOT_FOUND, check(new File(temp.getRoot(), "missing").getAbsolutePath()).get("error").getAsString());
+        assertEquals(FolderPaths.NOT_FOUND, check("").get("error").getAsString());
 
         FullHttpResponse refused = post("/api/setup", "{\"assets\":{\"dir\":" + json(withoutBadges) + "}}", TOKEN);
         assertEquals(400, status(refused));
@@ -229,12 +229,12 @@ public class UiHttpHandlerTest {
 
         assertEquals(403, status(get("/api/setup/site-folder?dir=" + encoded(site))));
         assertTrue(checkSite(site.getAbsolutePath()).get("ok").getAsBoolean());
-        assertEquals(AssetsFolder.NOT_FOUND, checkSite(new File(temp.getRoot(), "missing").getAbsolutePath()).get("error").getAsString());
+        assertEquals(FolderPaths.NOT_FOUND, checkSite(new File(temp.getRoot(), "missing").getAbsolutePath()).get("error").getAsString());
         assertFalse(new File(site, "usercontent").exists());
 
         FullHttpResponse refused = post("/api/setup", "{\"site\":{\"dir\":" + json(new File(temp.getRoot(), "missing")) + "},\"proxy\":{\"ip.header\":\"X-Real-IP\"}}", TOKEN);
         assertEquals(400, status(refused));
-        assertEquals(AssetsFolder.NOT_FOUND, JsonParser.parseString(body(refused)).getAsJsonObject().get("error").getAsString());
+        assertEquals(FolderPaths.NOT_FOUND, JsonParser.parseString(body(refused)).getAsJsonObject().get("error").getAsString());
         assertTrue(stored.isEmpty());
 
         assertEquals(200, status(request(HttpMethod.POST, "/api/setup", "{\"site\":{\"dir\":" + json(site) + "}}", TOKEN, HttpHeaderNames.ORIGIN.toString(), origin)));

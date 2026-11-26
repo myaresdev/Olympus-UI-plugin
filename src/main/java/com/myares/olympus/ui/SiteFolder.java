@@ -46,7 +46,7 @@ final class SiteFolder {
         String folder = siteDir == null ? "" : siteDir.trim();
         File site = new File(folder);
         if (folder.isEmpty() || !site.isDirectory()) {
-            return AssetsFolder.NOT_FOUND;
+            return FolderPaths.NOT_FOUND;
         }
         File usercontent = new File(site, USERCONTENT);
         return BadgeAdmin.isUsableDirectory((usercontent.exists() ? usercontent : site).getPath()) ? null : UNWRITABLE;
@@ -60,16 +60,10 @@ final class SiteFolder {
 
     /** The site folder a photo folder belongs to, or {@code null} when it does not follow the stock layout. */
     static String of(String cameraDir) {
-        String folder = slashes(cameraDir == null ? "" : cameraDir.trim()).replaceAll("/+$", "");
-        String suffix = "/" + USERCONTENT + CAMERA;
-        return folder.length() > suffix.length() && folder.endsWith(suffix) ? folder.substring(0, folder.length() - suffix.length()) : null;
+        return FolderPaths.parentOf(cameraDir, "/" + USERCONTENT + CAMERA);
     }
 
     private static String usercontent(String siteDir) {
-        return slashes(new File(siteDir.trim(), USERCONTENT).getAbsolutePath());
-    }
-
-    private static String slashes(String path) {
-        return path.replace('\\', '/');
+        return FolderPaths.slashes(new File(siteDir.trim(), USERCONTENT).getAbsolutePath());
     }
 }

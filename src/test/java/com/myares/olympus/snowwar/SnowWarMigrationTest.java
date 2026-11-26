@@ -7,7 +7,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -21,6 +23,7 @@ import static org.junit.Assert.assertTrue;
 public class SnowWarMigrationTest {
     private static final Path SOURCES = Paths.get("src/main/java/com/myares/olympus/snowwar");
     private static final Pattern SETTING = Pattern.compile("\"((?:gamecenter|hotel)\\.[a-z0-9_.]+)\"");
+    private static final Pattern NUMERIC_DEFAULT = Pattern.compile("\"(gamecenter\\.[a-z0-9_.]+)\"\\s*,\\s*(\\d+)\\)");
 
     @Test
     public void theBundledArenaModelIsStoredTheWayRoomModelsKeepsIt() throws IOException {
@@ -59,6 +62,25 @@ public class SnowWarMigrationTest {
         }
 
         assertTrue("settings read but never seeded: " + missing, missing.isEmpty());
+    }
+
+    /* The default in code only shows while the row is missing: it has to be the value the migration seeds. */
+    @Test
+    public void theDefaultsInCodeAreTheSeededValues() throws IOException {
+        Map<String, String> seeded = new HashMap<>();
+        for (String[] setting : SnowWarMigration.SETTINGS) seeded.put(setting[0], setting[1]);
+
+        Set<String> different = new TreeSet<>();
+        try (Stream<Path> files = Files.walk(SOURCES)) {
+            for (Path file : (Iterable<Path>) files.filter(path -> path.toString().endsWith(".java"))::iterator) {
+                Matcher matcher = NUMERIC_DEFAULT.matcher(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
+                while (matcher.find()) {
+                    if (!matcher.group(2).equals(seeded.get(matcher.group(1)))) different.add(matcher.group(1) + " = " + matcher.group(2));
+                }
+            }
+        }
+
+        assertTrue("defaults in code that differ from the seed: " + different, different.isEmpty());
     }
 
     @Test

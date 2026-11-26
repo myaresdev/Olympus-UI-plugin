@@ -26,6 +26,13 @@ public final class CustomBadgeFile {
     private CustomBadgeFile() {
     }
 
+    /** What is wrong with the length an upload announces, before its bytes are read; {@code null} when it can be read. */
+    public static CustomBadgeException lengthProblem(int length, int available) {
+        if (length > MAX_BYTES) return new CustomBadgeException("too_large", "Badge image exceeds " + MAX_BYTES + " bytes.");
+        if (length <= 0 || length > available) return new CustomBadgeException("invalid_image", "Badge image is empty or arrived incomplete.");
+        return null;
+    }
+
     public static BufferedImage decode(byte[] png) throws CustomBadgeException {
         if (png == null || png.length == 0) throw new CustomBadgeException("empty", "Badge image is empty.");
         if (png.length > MAX_BYTES) throw new CustomBadgeException("too_large", "Badge image exceeds " + MAX_BYTES + " bytes.");

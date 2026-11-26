@@ -7,8 +7,9 @@ package com.myares.olympus.snowwar;
 /**
  * Deterministic integer math used by the SnowWar simulation.
  *
- * All lookup tables and algorithms are copied EXACTLY from
- * Upgrade/README.md section 12. Everything here MUST stay 32-bit signed
+ * All lookup tables and algorithms are copied EXACTLY from section 12 of
+ * Polaris-Emulator's Upgrade/README.md, the document the "README x.y"
+ * notes across the engine point to. Everything here MUST stay 32-bit signed
  * integer arithmetic (Java int) so the checksums match the client, which
  * runs the identical simulation with JS "| 0" semantics.
  */
@@ -124,10 +125,6 @@ public final class SnowWarMath {
         return ((long) deltaX * deltaX) + ((long) deltaY * deltaY) < (long) radius * radius;
     }
 
-    public static int convertToWorldCoordinate(int num) {
-        return num * SnowWarConstants.TILE_SIZE;
-    }
-
     public static int convertToGameCoordinate(int num) {
         return num / SnowWarConstants.TILE_SIZE;
     }
@@ -219,14 +216,6 @@ public final class SnowWarMath {
     public static int direction360To8(int angle360) {
         int validated = validateDirection360(angle360 - 22);
         return validateDirection8((validated / 45) + 1);
-    }
-
-    public static int rotateDirection45DegreesCw(int value) {
-        return validateDirection360(value + 45);
-    }
-
-    public static int rotateDirection45DegreesCcw(int value) {
-        return validateDirection360(value - 45);
     }
 
     // ========================================================================

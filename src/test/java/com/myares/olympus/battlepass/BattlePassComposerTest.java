@@ -4,24 +4,18 @@ import com.eu.habbo.messages.ServerMessage;
 import io.netty.buffer.ByteBuf;
 import org.junit.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 
+import static com.myares.olympus.PacketReader.readString;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class BattlePassComposerTest {
-    private static String readString(ByteBuf buf) {
-        byte[] data = new byte[buf.readShort()];
-        buf.readBytes(data);
-        return new String(data, StandardCharsets.UTF_8);
-    }
-
     private static ByteBuf body(BattlePassSeason season, BattlePassProgress progress, int xp, boolean premium) {
         ServerMessage message = new ServerMessage(BattlePassManager.BATTLE_PASS);
         BattlePassComposer.write(message, season, progress, xp, 7200, 100, 60, premium);

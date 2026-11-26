@@ -48,8 +48,9 @@ public class SnowWarGameTask implements Runnable {
 
     private final SnowWarGame game;
 
-    private int currentTurn = 0;
-    private int currentChecksum = 0;
+    // Read by the packet threads too.
+    private volatile int currentTurn = 0;
+    private volatile int currentChecksum = 0;
 
     /**
      * Active projectiles. Accessed from packet handler threads too - always
@@ -375,25 +376,6 @@ public class SnowWarGameTask implements Runnable {
         public SnowWarAttributes attributes() {
             return this.attributes;
         }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof MachinePickup)) return false;
-            MachinePickup other = (MachinePickup) o;
-            return java.util.Objects.equals(this.machine, other.machine)
-                    && java.util.Objects.equals(this.attributes, other.attributes);
-        }
-
-        @Override
-        public int hashCode() {
-            return java.util.Objects.hash(machine, attributes);
-        }
-
-        @Override
-        public String toString() {
-            return "MachinePickup[machine=" + this.machine + ", attributes=" + this.attributes + "]";
-        }
     }
 
     private static final class PilePickup {
@@ -411,25 +393,6 @@ public class SnowWarGameTask implements Runnable {
 
         public SnowWarAttributes attributes() {
             return this.attributes;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof PilePickup)) return false;
-            PilePickup other = (PilePickup) o;
-            return java.util.Objects.equals(this.pile, other.pile)
-                    && java.util.Objects.equals(this.attributes, other.attributes);
-        }
-
-        @Override
-        public int hashCode() {
-            return java.util.Objects.hash(pile, attributes);
-        }
-
-        @Override
-        public String toString() {
-            return "PilePickup[pile=" + this.pile + ", attributes=" + this.attributes + "]";
         }
     }
 
@@ -483,9 +446,9 @@ public class SnowWarGameTask implements Runnable {
                 continue;
             }
 
-            int rotation = Math.floorMod(item.getRotation(), 8);
-            int dx = rotation == 2 ? 1 : rotation == 6 ? -1 : 0;
-            int dy = rotation == 4 ? 1 : rotation == 0 ? -1 : 0;
+            int[] direction = rayGunDirection(item);
+            int dx = direction[0];
+            int dy = direction[1];
             if (dx == 0 && dy == 0) {
                 continue;
             }
@@ -499,12 +462,19 @@ public class SnowWarGameTask implements Runnable {
         return null;
     }
 
-    static SnowWarPoint[] getRayGunBurstTargets(SnowWarItem rayGun) {
+    /* (dx, dy) the gun fires along; (0, 0) for a diagonal rotation, which it cannot fire in. */
+    private static int[] rayGunDirection(SnowWarItem rayGun) {
         int rotation = Math.floorMod(rayGun.getRotation(), 8);
-        int dx = rotation == 2 ? 1 : rotation == 6 ? -1 : 0;
-        int dy = rotation == 4 ? 1 : rotation == 0 ? -1 : 0;
-        int x = rayGun.getX() + (dx * 15);
-        int y = rayGun.getY() + (dy * 15);
+        return new int[] {
+            rotation == 2 ? 1 : rotation == 6 ? -1 : 0,
+            rotation == 4 ? 1 : rotation == 0 ? -1 : 0
+        };
+    }
+
+    static SnowWarPoint[] getRayGunBurstTargets(SnowWarItem rayGun) {
+        int[] direction = rayGunDirection(rayGun);
+        int x = rayGun.getX() + (direction[0] * 15);
+        int y = rayGun.getY() + (direction[1] * 15);
         return new SnowWarPoint[] {
             new SnowWarPoint(x, y),
             new SnowWarPoint(x, y + 1),

@@ -31,4 +31,34 @@ public class SnowWarMapsManagerTest {
             assertTrue(machines.isEmpty());
         }
     }
+
+    @Test
+    public void aMalformedLayoutLineIsSkippedAndTheRestIsRead() {
+        List<SnowWarItem> items = new ArrayList<>();
+        List<SnowWarPoint> machines = new ArrayList<>();
+
+        SnowWarMapsManager.readLayout(
+                1000,
+                String.join(
+                        "\r\n",
+                        "snst_tree1 4 5 0 3 2300 0",
+                        "snst_block1 x 5 0 3 2300",
+                        "snowball_machine 26 -",
+                        "snst_fence 6 7 2 3 99999999999",
+                        "spawn 25 12 1 1"),
+                items,
+                machines);
+
+        assertEquals(1, items.size());
+        assertTrue(machines.isEmpty());
+    }
+
+    @Test
+    public void aMissingLayoutLeavesTheListsEmpty() {
+        List<SnowWarItem> items = new ArrayList<>();
+
+        SnowWarMapsManager.readLayout(1000, null, items, new ArrayList<>());
+
+        assertTrue(items.isEmpty());
+    }
 }

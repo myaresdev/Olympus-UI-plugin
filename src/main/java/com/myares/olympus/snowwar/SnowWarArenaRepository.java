@@ -18,7 +18,8 @@ import org.slf4j.LoggerFactory;
 public final class SnowWarArenaRepository {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SnowWarArenaRepository.class);
-    private static final List<SnowWarArenaDefinition> OFFICIAL_ARENAS = List.of(
+    /** Official arenas from the original GameCenter SnowWar implementation. */
+    static final List<SnowWarArenaDefinition> OFFICIAL_ARENAS = List.of(
             new SnowWarArenaDefinition(8, "Arctic Island", "snowstorm_arena_8", true),
             new SnowWarArenaDefinition(9, "Dragon Cave", "snowstorm_arena_9", true),
             new SnowWarArenaDefinition(11, "Fight Night", "snowstorm_arena_11", true));
@@ -95,7 +96,7 @@ public final class SnowWarArenaRepository {
                             + "SELECT ?, door_x, door_y, door_dir, heightmap, public_items, club_only "
                             + "FROM room_models WHERE name = ?")) {
                 clone.setString(1, modelName);
-                clone.setString(2, "snowstorm_arena_1");
+                clone.setString(2, SnowWarMigration.BASE_MODEL);
                 if (clone.executeUpdate() != 1) {
                     discardDraft(connection, arenaId, userId);
                     return null;
@@ -110,6 +111,27 @@ public final class SnowWarArenaRepository {
             }
             return null;
         }
+    }
+
+    /** The arena a room model belongs to, or -1 when none uses it. */
+    public int findIdByModel(String modelName) {
+        try (Connection connection = this.connections.openConnection();
+                PreparedStatement statement =
+                        connection.prepareStatement("SELECT id FROM snowwar_arenas WHERE model_name = ?")) {
+            statement.setString(1, modelName);
+            try (ResultSet result = statement.executeQuery()) {
+                if (result.next()) {
+                    return result.getInt("id");
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.error("Failed to look up the SnowWar arena of room model {}.", modelName, e);
+        }
+        return OFFICIAL_ARENAS.stream()
+                .filter(arena -> arena.modelName().equalsIgnoreCase(modelName))
+                .mapToInt(SnowWarArenaDefinition::id)
+                .findFirst()
+                .orElse(-1);
     }
 
     public boolean publish(int arenaId, int userId, String name) {

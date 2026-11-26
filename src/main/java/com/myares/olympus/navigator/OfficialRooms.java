@@ -23,7 +23,7 @@ public final class OfficialRooms {
     public static final int GET_OFFICIAL_ROOMS = 1229;
     public static final int OFFICIAL_ROOMS = 438;
 
-    static final int DEFAULT_MAX = 20;
+    public static final int DEFAULT_MAX = 20;
 
     private OfficialRooms() {
     }

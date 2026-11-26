@@ -8,11 +8,11 @@ import com.eu.habbo.messages.ServerMessage;
 import com.eu.habbo.messages.outgoing.MessageComposer;
 import com.myares.olympus.snowwar.SnowWarHeaders;
 
-public class SnowStormIntializeGameArenaViewComposer extends MessageComposer {
+public class SnowStormInitializeGameArenaViewComposer extends MessageComposer {
 
     @Override
     protected ServerMessage composeInternal() {
-        this.response.init(SnowWarHeaders.SnowStormIntializeGameArenaViewComposer);
+        this.response.init(SnowWarHeaders.SnowStormInitializeGameArenaViewComposer);
         return this.response;
     }
 }

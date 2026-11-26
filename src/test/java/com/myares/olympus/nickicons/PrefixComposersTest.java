@@ -4,23 +4,17 @@ import com.eu.habbo.messages.ServerMessage;
 import io.netty.buffer.ByteBuf;
 import org.junit.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 
+import static com.myares.olympus.PacketReader.readString;
 import static org.junit.Assert.assertEquals;
 
 public class PrefixComposersTest {
     private static final Prefixes.Prefix CUSTOM = new Prefixes.Prefix(12, "Caffè", "#FF0000,#00FF00", "\uD83D\uDC51", "glow", "pixel", "", 0, true, 750, 0, true);
     private static final Prefixes.Prefix BOUGHT = new Prefixes.Prefix(9, "VIP", "#FFC107", "", "gold", "", "VIP", 2, false, 600, 0, false);
-
-    private static String readString(ByteBuf buf) {
-        byte[] data = new byte[buf.readShort()];
-        buf.readBytes(data);
-        return new String(data, StandardCharsets.UTF_8);
-    }
 
     private static ByteBuf body(ServerMessage message, int header) {
         ByteBuf buf = message.get();
@@ -195,11 +189,5 @@ public class PrefixComposersTest {
         } finally {
             buf.release();
         }
-    }
-
-    @Test
-    public void theFirstActiveOwnedPrefixIsTheOneWorn() {
-        assertEquals(12, Prefixes.active(Arrays.asList(BOUGHT, CUSTOM)).id);
-        assertEquals(0, Prefixes.active(Collections.singletonList(BOUGHT)).id);
     }
 }

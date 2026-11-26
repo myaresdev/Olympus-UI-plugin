@@ -15,8 +15,8 @@ public class SnowWarArcticIslandFixtureTest {
 
     @Test
     public void bundlesTheGameCenterArcticIslandHeightmapAndFurniture() throws IOException {
-        String heightmap = readResource("/snowwar/arena_1_heightmap.txt");
-        String items = readResource("/snowwar/arena_1.dat");
+        String heightmap = readResource("/snowwar/arena_8_heightmap.txt");
+        String items = readResource("/snowwar/arena_8.dat");
 
         assertEquals(50, heightmap.lines().count());
         assertEquals(50, heightmap.lines().findFirst().orElseThrow().length());
@@ -31,9 +31,10 @@ public class SnowWarArcticIslandFixtureTest {
 
     @Test
     public void bundlesEveryOriginalSelectableArena() throws IOException {
-        assertEquals(List.of(8, 9, 11), SnowWarManager.ARENA_IDS);
+        List<Integer> arenaIds = SnowWarArenaRepository.OFFICIAL_ARENAS.stream().map(SnowWarArenaDefinition::id).toList();
+        assertEquals(List.of(8, 9, 11), arenaIds);
 
-        for (Integer arenaId : SnowWarManager.ARENA_IDS) {
+        for (Integer arenaId : arenaIds) {
             String heightmap = readResource("/snowwar/arena_" + arenaId + "_heightmap.txt");
             String items = readResource("/snowwar/arena_" + arenaId + ".dat");
             assertEquals(50, heightmap.lines().count());
@@ -53,8 +54,8 @@ public class SnowWarArcticIslandFixtureTest {
                 readResource("/snowwar/arena_8_heightmap.txt").lines().toList();
 
         assertEquals(
-                "arena 8 uses the original Arctic Island floor",
-                readResource("/snowwar/arena_1_heightmap.txt").lines().toList(),
+                "a custom arena starts from the Arctic Island floor",
+                readResource("/snowwar/model_arena_1_heightmap.txt").lines().toList(),
                 rows);
 
         for (int y = 19; y <= 30; y++) {
@@ -69,7 +70,7 @@ public class SnowWarArcticIslandFixtureTest {
             }
         }
 
-        SnowWarMap map = new SnowWarMap(8, rows, List.of(), List.of(), List.of());
+        SnowWarMap map = new SnowWarMap(8, rows, List.of(), List.of());
         assertFalse(map.getTile(20, 19).isWalkable());
         assertFalse(map.getTile(24, 20).isWalkable());
         assertFalse(map.getTile(31, 29).isWalkable());

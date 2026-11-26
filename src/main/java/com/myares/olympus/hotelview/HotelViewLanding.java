@@ -504,7 +504,8 @@ public final class HotelViewLanding {
                 }
             }
         } catch (SQLException e) {
-            LOGGER.warn("Olympus UI -> hotel view landing data could not be loaded", e);
+            LOGGER.warn("Olympus UI -> hotel view landing data could not be loaded, keeping the previous one", e);
+            return;
         }
 
         scene = loadedScene;
@@ -762,7 +763,20 @@ public final class HotelViewLanding {
         if (config == null || !config.has("goal") || !config.get("goal").isJsonObject()) return null;
 
         JsonObject goal = config.getAsJsonObject("goal");
-        return goal.has("metric") && getPositiveInt(goal, "target") > 0 ? goal : null;
+        return !text(goal, "metric").isEmpty() && getPositiveInt(goal, "target") > 0 ? goal : null;
+    }
+
+    private static JsonObject goalReward(Slot slot) {
+        JsonObject goal = getGoal(slot.configJson);
+
+        return goal != null && goal.has("reward") && goal.get("reward").isJsonObject() ? goal.getAsJsonObject("reward") : null;
+    }
+
+    /* The config is JSON written by the staff: a field of the wrong type reads as empty instead of throwing out of reload(). */
+    static String text(JsonObject object, String key) {
+        JsonElement element = object.get(key);
+
+        return element != null && element.isJsonPrimitive() ? value(element.getAsString()) : "";
     }
 
     private static String withGoalProgress(Connection connection, int slotId, String type, String configJson) {
@@ -772,7 +786,7 @@ public final class HotelViewLanding {
         JsonObject config = parseObject(configJson);
         if (goal == null || config == null) return configJson;
 
-        config.addProperty("goalProgress", loadGoalProgress(connection, slotId, value(goal.get("metric").getAsString())));
+        config.addProperty("goalProgress", loadGoalProgress(connection, slotId, text(goal, "metric")));
         return config.toString();
     }
 
@@ -817,7 +831,7 @@ public final class HotelViewLanding {
     private static void awardCompletedGoals(Iterable<Habbo> habbos) {
         List<Slot> completed = new ArrayList<>();
         for (Slot slot : slots) {
-            if (slot.enabled && "communitygoal".equals(slot.type) && isGoalComplete(slot) && getGoal(slot.configJson).has("reward")) completed.add(slot);
+            if (slot.enabled && "communitygoal".equals(slot.type) && isGoalComplete(slot) && goalReward(slot) != null) completed.add(slot);
         }
         if (completed.isEmpty()) return;
 
@@ -841,7 +855,7 @@ public final class HotelViewLanding {
                     insert.setInt(1, slot.id);
                     insert.setInt(2, userId);
                     if (insert.executeUpdate() == 1) {
-                        giveReward(habbo, getGoal(slot.configJson).getAsJsonObject("reward"));
+                        giveReward(habbo, goalReward(slot));
                         habbo.alert("Obiettivo di comunità raggiunto: " + slot.title + "! La tua ricompensa è stata consegnata.");
                     }
                 }
@@ -854,7 +868,7 @@ public final class HotelViewLanding {
     private static void giveReward(Habbo habbo, JsonObject option) {
         if (option == null || habbo == null) return;
 
-        String badgeCode = option.has("badgeCode") ? value(option.get("badgeCode").getAsString()).trim() : "";
+        String badgeCode = text(option, "badgeCode").trim();
         if (!badgeCode.isEmpty()) habbo.addBadge(badgeCode);
 
         int furniId = getPositiveInt(option, "furniId");

@@ -289,7 +289,7 @@ final class SetupApi {
             return HttpResponses.error(HttpResponseStatus.BAD_REQUEST, "invalid_json");
         }
 
-        /* Everything is checked before anything is stored: a refused answer leaves the hotel as it was. */
+        /* Every answer is checked before anything is stored: a refused one leaves the hotel as it was. */
         Map<String, String> changes = new LinkedHashMap<>();
         String publicUrl = settings.publicUrl;
 
@@ -336,6 +336,16 @@ final class SetupApi {
             changes.putAll(SiteFolder.settings(siteDir, target.siteCameraUrl(), target.voiceUrl()));
         }
 
+        JsonObject rendererTemplate;
+        JsonObject uiTemplate;
+        try {
+            rendererTemplate = ConfigTemplates.load(ConfigTemplates.RENDERER);
+            uiTemplate = ConfigTemplates.load(ConfigTemplates.UI);
+        } catch (IOException e) {
+            LOGGER.error("Olympus UI -> could not read the UI configuration templates", e);
+            return HttpResponses.error(HttpResponseStatus.INTERNAL_SERVER_ERROR, "write_failed");
+        }
+
         if (!changes.isEmpty()) {
             try {
                 emulatorSettings.store(changes);
@@ -345,10 +355,14 @@ final class SetupApi {
             }
         }
 
+        /*
+         * The files are worked out from the settings just stored, so they come second. A failed write leaves
+         * those settings in place and the setup open: sending the same answer again finishes it.
+         */
         try {
             DiscoveredDefaults discovered = discover(request);
-            JsonObject renderer = ConfigTemplates.apply(ConfigTemplates.apply(ConfigTemplates.load(ConfigTemplates.RENDERER), discovered.rendererValues()), objectOrNull(body, "renderer"));
-            JsonObject ui = ConfigTemplates.apply(ConfigTemplates.apply(ConfigTemplates.load(ConfigTemplates.UI), discovered.uiValues()), objectOrNull(body, "ui"));
+            JsonObject renderer = ConfigTemplates.apply(ConfigTemplates.apply(rendererTemplate, discovered.rendererValues()), objectOrNull(body, "renderer"));
+            JsonObject ui = ConfigTemplates.apply(ConfigTemplates.apply(uiTemplate, discovered.uiValues()), objectOrNull(body, "ui"));
             store.save(renderer, ui, discovered);
         } catch (IOException e) {
             LOGGER.error("Olympus UI -> could not write the UI configuration into {}", store.directory(), e);

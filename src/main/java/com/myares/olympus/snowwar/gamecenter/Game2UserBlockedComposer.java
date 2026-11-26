@@ -26,8 +26,4 @@ public class Game2UserBlockedComposer extends MessageComposer {
         this.response.appendInt(this.playerBlockLength);
         return this.response;
     }
-
-    public int getPlayerBlockLength() {
-        return playerBlockLength;
-    }
 }

@@ -53,14 +53,23 @@ public final class PrefixPricing {
 
     static PrefixPricing fromConfig(ConfigurationManager config) {
         return new PrefixPricing(
-                config.getInt(MAX_LENGTH_KEY, 15),
-                config.getInt(MAX_OWNED_KEY, 60),
-                config.getInt(CREDITS_KEY, 0),
-                config.getInt(POINTS_KEY, 500),
-                config.getInt(POINTS_TYPE_KEY, 0),
-                config.getInt(FONT_CREDITS_KEY, 0),
-                config.getInt(FONT_POINTS_KEY, 250),
-                config.getInt(FONT_POINTS_TYPE_KEY, 0));
+                read(config, MAX_LENGTH_KEY),
+                read(config, MAX_OWNED_KEY),
+                read(config, CREDITS_KEY),
+                read(config, POINTS_KEY),
+                read(config, POINTS_TYPE_KEY),
+                read(config, FONT_CREDITS_KEY),
+                read(config, FONT_POINTS_KEY),
+                read(config, FONT_POINTS_TYPE_KEY));
+    }
+
+    /* A missing row falls back on the value the plugin seeds, never on a second copy of it. */
+    private static int read(ConfigurationManager config, String key) {
+        for (String[] seeded : DEFAULTS) {
+            if (seeded[0].equals(key)) return config.getInt(key, Integer.parseInt(seeded[1]));
+        }
+
+        throw new IllegalArgumentException("No default for " + key);
     }
 
     Cost cost(boolean withFont) {

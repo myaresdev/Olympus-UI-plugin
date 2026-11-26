@@ -30,6 +30,7 @@ public final class SnowWarLeaderboardRepository {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SnowWarLeaderboardRepository.class);
     private static final int GAME_TYPE_ID = 0;
+    private static final int MAX_PAGE_SIZE = 50;
     private final SnowWarConnectionProvider connections;
 
     SnowWarLeaderboardRepository(SnowWarConnectionProvider connections) {
@@ -294,9 +295,9 @@ public final class SnowWarLeaderboardRepository {
 
     public Page load(int viewerUserId, boolean weekly, boolean friendsOnly, int weekOffset, int startRank, int limit) {
         int maxOffset = this.maxWeekOffset();
-        int safeOffset = Math.max(0, Math.min(weekOffset, maxOffset));
+        int safeOffset = clampWeekOffset(weekOffset, maxOffset);
         int safeRank = Math.max(1, startRank);
-        int safeLimit = Math.max(1, Math.min(limit, 50));
+        int safeLimit = clampPageSize(limit);
         LocalDate selectedWeek = weekStart(safeOffset);
         List<Entry> entries =
                 this.loadEntries(viewerUserId, weekly, friendsOnly, selectedWeek, safeRank, safeLimit, null);
@@ -310,15 +311,40 @@ public final class SnowWarLeaderboardRepository {
             }
         }
 
+        return page(
+                selectedWeek,
+                maxOffset,
+                safeOffset,
+                entries,
+                this.countEntries(viewerUserId, weekly, friendsOnly, selectedWeek));
+    }
+
+    private static int clampWeekOffset(int weekOffset, int maxOffset) {
+        return Math.max(0, Math.min(weekOffset, maxOffset));
+    }
+
+    private static int clampPageSize(int limit) {
+        return Math.max(1, Math.min(limit, MAX_PAGE_SIZE));
+    }
+
+    private static Page page(LocalDate selectedWeek, int maxOffset, int offset, List<Entry> entries, int total) {
         return new Page(
                 selectedWeek.get(WeekFields.ISO.weekBasedYear()),
                 selectedWeek.get(WeekFields.ISO.weekOfWeekBasedYear()),
                 maxOffset,
-                safeOffset,
+                offset,
                 minutesUntilReset(),
                 entries,
-                this.countEntries(viewerUserId, weekly, friendsOnly, selectedWeek),
+                total,
                 GAME_TYPE_ID);
+    }
+
+    private static String scoresCte(boolean weekly) {
+        return "WITH scores AS ("
+                + (weekly
+                        ? "SELECT user_id, score FROM snowwar_scores WHERE week_start = ?"
+                        : "SELECT user_id, SUM(score) score FROM snowwar_scores GROUP BY user_id")
+                + ")";
     }
 
     /**
@@ -331,20 +357,15 @@ public final class SnowWarLeaderboardRepository {
      */
     public GroupPage loadGroups(int viewerUserId, boolean weekly, int weekOffset, int startRank, int limit) {
         int maxOffset = this.maxWeekOffset();
-        int safeOffset = Math.max(0, Math.min(weekOffset, maxOffset));
-        int safeRank = Math.max(1, startRank);
-        int safeLimit = Math.max(1, Math.min(limit, 50));
+        int safeOffset = clampWeekOffset(weekOffset, maxOffset);
         LocalDate selectedWeek = weekStart(safeOffset);
 
-        Page page = new Page(
-                selectedWeek.get(WeekFields.ISO.weekBasedYear()),
-                selectedWeek.get(WeekFields.ISO.weekOfWeekBasedYear()),
+        Page page = page(
+                selectedWeek,
                 maxOffset,
                 safeOffset,
-                minutesUntilReset(),
-                this.loadGroupEntries(weekly, selectedWeek, safeRank, safeLimit),
-                this.countGroupEntries(weekly, selectedWeek),
-                GAME_TYPE_ID);
+                this.loadGroupEntries(weekly, selectedWeek, Math.max(1, startRank), clampPageSize(limit)),
+                this.countGroupEntries(weekly, selectedWeek));
         return new GroupPage(page, this.favouriteGuild(viewerUserId));
     }
 
@@ -386,10 +407,7 @@ public final class SnowWarLeaderboardRepository {
     }
 
     private List<Entry> loadGroupEntries(boolean weekly, LocalDate selectedWeek, int startRank, int limit) {
-        String scores = weekly
-                ? "SELECT user_id, score FROM snowwar_scores WHERE week_start = ?"
-                : "SELECT user_id, SUM(score) score FROM snowwar_scores GROUP BY user_id";
-        String sql = "WITH scores AS (" + scores + "), grouped AS ("
+        String sql = scoresCte(weekly) + ", grouped AS ("
                 + "SELECT users_settings.guild_id guild_id, SUM(scores.score) score FROM scores "
                 + "INNER JOIN users_settings ON users_settings.user_id = scores.user_id "
                 + "WHERE scores.score > 0 AND users_settings.guild_id > 0 GROUP BY users_settings.guild_id), ranked AS ("
@@ -427,10 +445,7 @@ public final class SnowWarLeaderboardRepository {
     }
 
     private int countGroupEntries(boolean weekly, LocalDate selectedWeek) {
-        String scores = weekly
-                ? "SELECT user_id, score FROM snowwar_scores WHERE week_start = ?"
-                : "SELECT user_id, SUM(score) score FROM snowwar_scores GROUP BY user_id";
-        String sql = "WITH scores AS (" + scores + ") "
+        String sql = scoresCte(weekly) + " "
                 + "SELECT COUNT(DISTINCT users_settings.guild_id) FROM scores "
                 + "INNER JOIN users_settings ON users_settings.user_id = scores.user_id "
                 + "WHERE scores.score > 0 AND users_settings.guild_id > 0";
@@ -470,10 +485,7 @@ public final class SnowWarLeaderboardRepository {
             int startRank,
             int limit,
             Integer onlyUserId) {
-        String scores = weekly
-                ? "SELECT user_id, score FROM snowwar_scores WHERE week_start = ?"
-                : "SELECT user_id, SUM(score) score FROM snowwar_scores GROUP BY user_id";
-        String sql = "WITH scores AS (" + scores + "), ranked AS ("
+        String sql = scoresCte(weekly) + ", ranked AS ("
                 + "SELECT user_id, score, RANK() OVER (ORDER BY score DESC) position FROM scores WHERE score > 0) "
                 + "SELECT ranked.user_id, ranked.score, ranked.position, users.username, users.look, users.gender "
                 + "FROM ranked INNER JOIN users ON users.id = ranked.user_id WHERE "
@@ -516,10 +528,7 @@ public final class SnowWarLeaderboardRepository {
     }
 
     private int countEntries(int viewerUserId, boolean weekly, boolean friendsOnly, LocalDate selectedWeek) {
-        String scores = weekly
-                ? "SELECT user_id, score FROM snowwar_scores WHERE week_start = ?"
-                : "SELECT user_id, SUM(score) score FROM snowwar_scores GROUP BY user_id";
-        String sql = "WITH scores AS (" + scores + ") SELECT COUNT(*) FROM scores WHERE score > 0"
+        String sql = scoresCte(weekly) + " SELECT COUNT(*) FROM scores WHERE score > 0"
                 + (friendsOnly
                         ? " AND (user_id = ? OR EXISTS (SELECT 1 FROM messenger_friendships "
                                 + "WHERE user_one_id = ? AND user_two_id = scores.user_id))"

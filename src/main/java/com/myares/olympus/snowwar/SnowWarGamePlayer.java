@@ -16,6 +16,7 @@ public class SnowWarGamePlayer {
     private final int userId;
     private final int objectId;
     private final int teamId;
+    private final SnowWarAttributes attributes = new SnowWarAttributes();
 
     private volatile SnowWarAvatarObject avatar;
     private volatile boolean stageReady = false;
@@ -89,6 +90,6 @@ public class SnowWarGamePlayer {
     }
 
     public SnowWarAttributes getAttributes() {
-        return SnowWarPlayers.get(this.userId);
+        return this.attributes;
     }
 }

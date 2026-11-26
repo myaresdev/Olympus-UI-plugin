@@ -20,9 +20,9 @@ public class UploadBadgeEvent extends MessageHandler {
         String badgeCode = this.packet.readString();
         int length = this.packet.readInt();
 
-        if (length <= 0 || length > CustomBadgeFile.MAX_BYTES || length > this.packet.bytesAvailable()) {
-            this.client.sendResponse(BadgeAdminResultComposer.failed(BadgeAdmin.ACTION_UPLOAD, badgeCode,
-                    new CustomBadgeException("too_large", "Badge image exceeds " + CustomBadgeFile.MAX_BYTES + " bytes.")));
+        CustomBadgeException problem = CustomBadgeFile.lengthProblem(length, this.packet.bytesAvailable());
+        if (problem != null) {
+            this.client.sendResponse(BadgeAdminResultComposer.failed(BadgeAdmin.ACTION_UPLOAD, badgeCode, problem));
             return;
         }
 

@@ -18,9 +18,10 @@ public class CustomBadgeSaveEvent extends MessageHandler {
         String description = this.packet.readString();
         int length = this.packet.readInt();
 
-        if (length <= 0 || length > CustomBadgeFile.MAX_BYTES || length > this.packet.bytesAvailable()) {
+        CustomBadgeException problem = CustomBadgeFile.lengthProblem(length, this.packet.bytesAvailable());
+        if (problem != null) {
             LOGGER.warn("Olympus UI -> custom badge by {} rejected: {} bytes announced, {} available", habbo.getHabboInfo().getUsername(), length, this.packet.bytesAvailable());
-            this.client.sendResponse(CustomBadgeResultComposer.failed(CustomBadges.ACTION_SAVE, new CustomBadgeException("too_large", "Badge image exceeds " + CustomBadgeFile.MAX_BYTES + " bytes.")));
+            this.client.sendResponse(CustomBadgeResultComposer.failed(CustomBadges.ACTION_SAVE, problem));
             return;
         }
 

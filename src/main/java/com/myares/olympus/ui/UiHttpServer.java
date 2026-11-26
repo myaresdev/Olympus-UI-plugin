@@ -1,6 +1,5 @@
 package com.myares.olympus.ui;
 
-import com.eu.habbo.Emulator;
 import com.eu.habbo.core.ConfigurationManager;
 import com.myares.olympus.settings.SettingDefaults;
 import com.myares.olympus.websocket.OriginWhitelist;
@@ -20,9 +19,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.Collections;
 import java.util.Map;
 
 /**
@@ -124,8 +122,8 @@ public final class UiHttpServer {
 
             @Override
             public void store(Map<String, String> values) throws SQLException {
+                SettingDefaults.storeAll(config, values);
                 for (Map.Entry<String, String> entry : values.entrySet()) {
-                    SettingDefaults.store(config, entry.getKey(), entry.getValue());
                     LOGGER.info("Olympus UI -> {} = {}", entry.getKey(), entry.getValue());
                 }
                 reloadConfig(config);
@@ -147,14 +145,11 @@ public final class UiHttpServer {
         }
 
         String updated = current.trim().isEmpty() ? host : current.trim() + "," + host;
-        config.update(WebSocketServer.WHITELIST_KEY, updated);
-        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
-             PreparedStatement statement = connection.prepareStatement("UPDATE emulator_settings SET `value` = ? WHERE `key` = ? LIMIT 1")) {
-            statement.setString(1, updated);
-            statement.setString(2, WebSocketServer.WHITELIST_KEY);
-            statement.executeUpdate();
+        try {
+            SettingDefaults.storeAll(config, Collections.singletonMap(WebSocketServer.WHITELIST_KEY, updated));
         } catch (SQLException e) {
             LOGGER.error("Olympus UI -> could not persist {} = {}", WebSocketServer.WHITELIST_KEY, updated, e);
+            return;
         }
         LOGGER.info("Olympus UI -> {} now includes {}", WebSocketServer.WHITELIST_KEY, host);
         onWhitelistChanged.run();

@@ -9,6 +9,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.Map;
 
 /**
  * Seeds a missing {@code emulator_settings} row. The stock {@code ConfigurationManager.register}
@@ -37,19 +38,41 @@ public final class SettingDefaults {
         config.update(key, value);
     }
 
-    /** Writes the row (created when missing) and the running configuration; a database error reaches the caller. */
-    public static void store(ConfigurationManager config, String key, String value) throws SQLException {
+    /**
+     * Writes the rows (created when missing) in one transaction and then the running configuration, so a database
+     * error changes neither and reaches the caller.
+     */
+    public static void storeAll(ConfigurationManager config, Map<String, String> values) throws SQLException {
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
-            String sql = exists(connection, key)
-                    ? "UPDATE `emulator_settings` SET `value` = ? WHERE `key` = ?"
-                    : "INSERT INTO `emulator_settings` (`value`, `key`) VALUES (?, ?)";
-            try (PreparedStatement statement = connection.prepareStatement(sql)) {
-                statement.setString(1, value);
-                statement.setString(2, key);
-                statement.executeUpdate();
+            boolean autoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try {
+                for (Map.Entry<String, String> entry : values.entrySet()) {
+                    write(connection, entry.getKey(), entry.getValue());
+                }
+                connection.commit();
+            } catch (SQLException e) {
+                connection.rollback();
+                throw e;
+            } finally {
+                connection.setAutoCommit(autoCommit);
             }
         }
-        config.update(key, value);
+
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            config.update(entry.getKey(), entry.getValue());
+        }
+    }
+
+    private static void write(Connection connection, String key, String value) throws SQLException {
+        String sql = exists(connection, key)
+                ? "UPDATE `emulator_settings` SET `value` = ? WHERE `key` = ?"
+                : "INSERT INTO `emulator_settings` (`value`, `key`) VALUES (?, ?)";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, value);
+            statement.setString(2, key);
+            statement.executeUpdate();
+        }
     }
 
     private static boolean exists(Connection connection, String key) throws SQLException {

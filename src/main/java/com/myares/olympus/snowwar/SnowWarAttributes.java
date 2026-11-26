@@ -51,8 +51,11 @@ public class SnowWarAttributes {
                 || this.activityState == SnowWarActivityState.INVINCIBLE;
     }
 
-    public boolean isDamageable() {
-        return this.activityState == SnowWarActivityState.NORMAL;
+    /** Standing still, free to act and with room for one more snowball. */
+    public boolean canPickUpSnowball() {
+        return !this.isWalking()
+                && this.isWalkableState()
+                && this.getSnowballCount().get() < SnowWarConstants.MAX_SNOWBALLS;
     }
 
     public boolean isWalking() {

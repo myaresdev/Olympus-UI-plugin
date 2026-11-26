@@ -70,6 +70,8 @@ public final class SnowWarConstants {
     public static final int EDITOR_MIN_WALKABLE_TILES = 2;
     public static final int EDITOR_MAX_ITEM_NAME_LENGTH = 100;
     public static final int EDITOR_MAX_IMAGE_URL_LENGTH = 2048;
+    public static final int EDITOR_MAX_OFFSET_Z = 100_000;
+    public static final int EDITOR_MAX_STATE = 100;
 
     // Generic per-user flood cap across ALL SnowWar packets: catches mixed
     // packet floods that slip between the per-action cooldowns (e.g. spamming
@@ -102,10 +104,9 @@ public final class SnowWarConstants {
     public static final int OBJECT_TYPE_TREE = 4;
     public static final int OBJECT_TYPE_PILE = 5;
 
-    // Generic error codes (SnowStormGenericErrorComposer)
-    public static final int ERROR_QUEUE_FULL = 1;
+    // Generic error codes (SnowStormGenericErrorComposer). 1 (queue full) and 3 (not enough players)
+    // are never sent: the queue has no cap and waits for players.
     public static final int ERROR_ALREADY_IN_GAME = 2;
-    public static final int ERROR_NOT_ENOUGH_PLAYERS = 3;
     public static final int ERROR_NO_TICKETS = 4;
     public static final int ERROR_INTERNAL = 5;
     /** Sent to a player who has done nothing for a while: act now or be removed. */

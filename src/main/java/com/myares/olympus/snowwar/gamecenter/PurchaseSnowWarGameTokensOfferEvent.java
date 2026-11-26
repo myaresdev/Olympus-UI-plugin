@@ -41,32 +41,24 @@ public class PurchaseSnowWarGameTokensOfferEvent extends MessageHandler {
             return;
         }
 
-        if (user.getHabboInfo().getCredits() < offer.priceInCredits()
-                || user.getHabboInfo().getCurrencyAmount(offer.pointsType()) < offer.priceInPoints()) {
-            this.client.sendResponse(new AlertPurchaseFailedComposer(AlertPurchaseFailedComposer.SERVER_ERROR));
-            return;
-        }
-
         // The price is taken first, in one ledger mutation no plugin event can cancel or
-        // shrink. The games used to be credited before the debit, which went through the
-        // cancellable giveCredits/givePoints path, so a cancelled or failed debit left
-        // the games free.
+        // shrink, and goes back when the games cannot be credited. The games used to be
+        // credited before the debit, which went through the cancellable
+        // giveCredits/givePoints path, so a cancelled or failed debit left the games free.
+        int userId = user.getHabboInfo().getId();
         int paidCredits = user.hasPermission(Permission.ACC_INFINITE_CREDITS) ? 0 : offer.priceInCredits();
         int paidPoints = user.hasPermission(Permission.ACC_INFINITE_POINTS) ? 0 : offer.priceInPoints();
-        if (!SnowWarPayment.tryTake(user, paidCredits, offer.pointsType(), paidPoints)) {
-            this.client.sendResponse(new AlertPurchaseFailedComposer(AlertPurchaseFailedComposer.SERVER_ERROR));
-            return;
-        }
-
-        if (!offers.addExtraGames(user.getHabboInfo().getId(), offer.games())) {
-            // Paid for nothing otherwise: the price goes back before the buyer is told.
-            SnowWarPayment.refund(user, paidCredits, offer.pointsType(), paidPoints);
+        boolean bought = SnowWarPayment.settle(
+                () -> SnowWarPayment.tryTake(user, paidCredits, offer.pointsType(), paidPoints),
+                () -> offers.addExtraGames(userId, offer.games()),
+                () -> SnowWarPayment.refund(user, paidCredits, offer.pointsType(), paidPoints));
+        if (!bought) {
             this.client.sendResponse(new AlertPurchaseFailedComposer(AlertPurchaseFailedComposer.SERVER_ERROR));
             return;
         }
 
         this.client.sendResponse(new PurchaseOKComposer());
         this.client.sendResponse(new GameCenterAccountInfoComposer(
-                0, manager.getGamesLeft(user.getHabboInfo().getId())));
+                0, manager.getGamesLeft(userId)));
     }
 }

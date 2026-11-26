@@ -33,7 +33,7 @@ public class GameCenterDirectoryStatusComposer extends MessageComposer {
 
     @Override
     protected ServerMessage composeInternal() {
-        this.response.init(SnowWarHeaders.UnknownComposer_1741);
+        this.response.init(SnowWarHeaders.GameCenterDirectoryStatusComposer);
         this.response.appendInt(this.status);
         this.response.appendInt(this.blockLengthSeconds);
         this.response.appendInt(this.gamesPlayed);

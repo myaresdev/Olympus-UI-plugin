@@ -65,4 +65,19 @@ public class SnowStormSaveEditorEventTest {
         assertFalse(SnowStormSaveEditorEvent.isEditorPositionValid(rows, 2, 0, false));
         assertFalse(SnowStormSaveEditorEvent.isEditorPositionValid(rows, 0, -1, false));
     }
+
+    @Test
+    public void anItemWithoutAnImageIsNotAnAd() {
+        assertEquals("", SnowStormSaveEditorEvent.editorImageUrl(null));
+        assertEquals("", SnowStormSaveEditorEvent.editorImageUrl("   "));
+    }
+
+    @Test
+    public void onlyAPlainWebUrlIsStoredAsTheAdImage() {
+        assertEquals("https://cdn.test/a.png", SnowStormSaveEditorEvent.editorImageUrl(" https://cdn.test/a.png "));
+        assertNull(SnowStormSaveEditorEvent.editorImageUrl("javascript:alert(1)"));
+        assertNull(SnowStormSaveEditorEvent.editorImageUrl("data:image/png;base64,AAAA"));
+        assertNull(SnowStormSaveEditorEvent.editorImageUrl("https://cdn.test/a.png 1 2"));
+        assertNull(SnowStormSaveEditorEvent.editorImageUrl("https://cdn.test/" + "a".repeat(2100)));
+    }
 }

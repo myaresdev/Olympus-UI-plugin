@@ -43,7 +43,8 @@ public final class HotelClock {
     public static void start() {
         if (!STARTED.compareAndSet(false, true)) return;
 
-        sync();
+        // Off the caller's thread: this runs while the emulator starts, and an unreachable NTP server
+        // makes the first sync wait out every retry. Until it answers the host clock is used.
         Emulator.getThreading().run(new Runnable() {
             @Override
             public void run() {
@@ -53,7 +54,7 @@ public final class HotelClock {
                     Emulator.getThreading().run(this, SYNC_INTERVAL_MS);
                 }
             }
-        }, SYNC_INTERVAL_MS);
+        });
     }
 
     /** Unix epoch seconds now, from the internet when synced, from the host otherwise. */

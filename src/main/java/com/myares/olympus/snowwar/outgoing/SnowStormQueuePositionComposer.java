@@ -8,19 +8,19 @@ import com.eu.habbo.messages.ServerMessage;
 import com.eu.habbo.messages.outgoing.MessageComposer;
 import com.myares.olympus.snowwar.SnowWarHeaders;
 
-public class SnowStormQuePositionComposer extends MessageComposer {
+public class SnowStormQueuePositionComposer extends MessageComposer {
 
     private final int position;
     private final int queueSize;
 
-    public SnowStormQuePositionComposer(int position, int queueSize) {
+    public SnowStormQueuePositionComposer(int position, int queueSize) {
         this.position = position;
         this.queueSize = queueSize;
     }
 
     @Override
     protected ServerMessage composeInternal() {
-        this.response.init(SnowWarHeaders.SnowStormQuePositionComposer);
+        this.response.init(SnowWarHeaders.SnowStormQueuePositionComposer);
         this.response.appendInt(this.position);
         this.response.appendInt(this.queueSize);
         return this.response;

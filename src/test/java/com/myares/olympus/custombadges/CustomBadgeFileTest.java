@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -32,6 +33,16 @@ public class CustomBadgeFileTest {
         assertRefused("GIF89a....".getBytes(), "invalid_image");
         assertRefused(new byte[0], "empty");
         assertRefused(new byte[CustomBadgeFile.MAX_BYTES + 1], "too_large");
+    }
+
+    @Test
+    public void anAnnouncedLengthIsNamedForWhatIsWrongWithIt() {
+        assertNull(CustomBadgeFile.lengthProblem(1, 1));
+        assertNull(CustomBadgeFile.lengthProblem(CustomBadgeFile.MAX_BYTES, CustomBadgeFile.MAX_BYTES));
+        assertEquals("too_large", CustomBadgeFile.lengthProblem(CustomBadgeFile.MAX_BYTES + 1, CustomBadgeFile.MAX_BYTES + 1).getCode());
+        assertEquals("invalid_image", CustomBadgeFile.lengthProblem(0, 100).getCode());
+        assertEquals("invalid_image", CustomBadgeFile.lengthProblem(-5, 100).getCode());
+        assertEquals("invalid_image", CustomBadgeFile.lengthProblem(200, 100).getCode());
     }
 
     @Test

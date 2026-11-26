@@ -664,8 +664,6 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             }
             CommandHandler.addCommand(new SnowWarSaveCommand());
             LOGGER.info("Olympus UI -> SnowStorm: {} packet handlers registered.", SnowWarPackets.handlers().size());
-
-            LOGGER.info("Olympus UI -> packets {}, {} and {}-{} registered, 8 stock handlers replaced.", REQUEST_FRIEND_ROOMS, DELETE_INVENTORY_ITEMS, MentionManager.REQUEST_MENTIONS, MentionManager.DELETE_MENTION);
         } catch (Exception e) {
             LOGGER.error("Olympus UI -> could not install packet handlers", e);
         }

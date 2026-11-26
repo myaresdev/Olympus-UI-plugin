@@ -38,6 +38,11 @@ public class BattlePassTier {
         return id;
     }
 
+    /** Whether the reward can be handed out; a furni reward needs its base item to exist. */
+    public boolean isDeliverable(boolean furniExists) {
+        return REWARD_TYPES.contains(rewardType) && (!REWARD_FURNI.equals(rewardType) || furniExists);
+    }
+
     public int getLevel() {
         return level;
     }

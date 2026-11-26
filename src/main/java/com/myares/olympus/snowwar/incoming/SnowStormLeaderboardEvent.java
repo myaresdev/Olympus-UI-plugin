@@ -25,8 +25,16 @@ abstract class SnowStormLeaderboardEvent extends MessageHandler {
         return false;
     }
 
-    protected final void handleLeaderboardRequest(
-            int gameTypeId, int weekOffset, int startRank, int viewSize, int windowSize) {
+    /** Only the weekly requests carry a week offset, right after the game type. */
+    @Override
+    public final void handle() throws Exception {
+        int gameTypeId = this.packet.readInt();
+        int weekOffset = this.weekly() ? this.packet.readInt() : 0;
+        int startRank = this.packet.readInt();
+        this.packet.readInt(); // scroll direction
+        int viewSize = this.packet.readInt();
+        int windowSize = this.packet.readInt();
+
         if (this.client.getHabbo() == null) {
             return;
         }

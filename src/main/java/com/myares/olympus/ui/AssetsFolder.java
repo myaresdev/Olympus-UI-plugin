@@ -14,33 +14,26 @@ final class AssetsFolder {
     static final String BADGES_PATH = "c_images/album1584";
     static final String BADGES_KEY = CustomBadges.CONFIG_DIR;
 
-    static final String NOT_FOUND = "folder_not_found";
     static final String BADGES_UNUSABLE = "badge_folder_unusable";
 
     private AssetsFolder() {
     }
 
     static String badges(String assetsDir) {
-        return slashes(new File(assetsDir.trim(), BADGES_PATH).getAbsolutePath());
+        return FolderPaths.slashes(new File(assetsDir.trim(), BADGES_PATH).getAbsolutePath());
     }
 
     /** Error code, or {@code null} when badges can be written below this folder. */
     static String problem(String assetsDir) {
         String folder = assetsDir == null ? "" : assetsDir.trim();
         if (folder.isEmpty() || !new File(folder).isDirectory()) {
-            return NOT_FOUND;
+            return FolderPaths.NOT_FOUND;
         }
         return BadgeAdmin.isUsableDirectory(badges(folder)) ? null : BADGES_UNUSABLE;
     }
 
     /** The assets folder a badge folder belongs to, or {@code null} when it does not follow the stock layout. */
     static String of(String badgeDir) {
-        String folder = slashes(badgeDir == null ? "" : badgeDir.trim()).replaceAll("/+$", "");
-        String suffix = "/" + BADGES_PATH;
-        return folder.length() > suffix.length() && folder.endsWith(suffix) ? folder.substring(0, folder.length() - suffix.length()) : null;
-    }
-
-    private static String slashes(String path) {
-        return path.replace('\\', '/');
+        return FolderPaths.parentOf(badgeDir, "/" + BADGES_PATH);
     }
 }
