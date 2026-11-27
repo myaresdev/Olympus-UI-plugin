@@ -34,6 +34,8 @@ public class HotelViewLandingSaveSceneEvent extends MessageHandler {
         String avatarAnimation = optionalString(HotelViewLanding.Scene.NO_ANIMATION);
         String hallOfFameLayout = optionalString("");
         String backgroundSchedule = optionalString("");
+        // A client built before the count must not reset the one the owner saved.
+        int hallOfFameCount = optionalInt(HotelViewLanding.getScene().hallOfFameCount);
 
         HotelViewLanding.saveScene(new HotelViewLanding.Scene(
                 backgroundUrl, leftUrl, rightUrl, drapeUrl,
@@ -41,7 +43,7 @@ public class HotelViewLandingSaveSceneEvent extends MessageHandler {
                 hallOfFameX, hallOfFameY, hallOfFameEnabled, hallOfFameMode, hallOfFameCurrencyType,
                 Collections.<HotelViewLanding.HallOfFameUser>emptyList(),
                 leftScale, rightScale, drapeScale,
-                avatarX, avatarY, avatarScale, avatarDirection, avatarAnimation, hallOfFameLayout, backgroundSchedule));
+                avatarX, avatarY, avatarScale, avatarDirection, avatarAnimation, hallOfFameLayout, backgroundSchedule, hallOfFameCount));
     }
 
     private int optionalInt(int fallback) {

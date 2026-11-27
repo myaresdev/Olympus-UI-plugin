@@ -73,6 +73,8 @@ public class HotelViewLandingComposer extends MessageComposer {
         this.response.appendString(this.scene.backgroundSchedule);
         this.response.appendInt(HotelClock.nowSeconds());
         this.response.appendString(HotelClock.timeZone());
+        // Appended after the clock: a client built before it reads no further.
+        this.response.appendInt(this.scene.hallOfFameCount);
 
         return this.response;
     }

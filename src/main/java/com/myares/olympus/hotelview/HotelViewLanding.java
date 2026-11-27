@@ -89,11 +89,14 @@ public final class HotelViewLanding {
         public static final int MAX_HALL_OF_FAME_LAYOUT_LENGTH = 4096;
         /* Day/night windows for the background, a JSON array the client owns; same rule. */
         public static final int MAX_BACKGROUND_SCHEDULE_LENGTH = 4096;
+        /* How many ranks the Hall of Fame shows, the owner's choice; the layout holds one entry per rank. */
+        public static final int DEFAULT_HALL_OF_FAME_COUNT = 10;
+        public static final int MAX_HALL_OF_FAME_COUNT = 20;
         public static final Set<String> ANIMATIONS = Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
                 NO_ANIMATION, "wave", "dance1", "dance2", "dance3", "dance4", "laugh", "blow", "idle", "sit", "lay")));
 
         public static final Scene EMPTY = new Scene("", "", "", "", -1, -1, -1, -1, -1, -1, -1, -1, false, "latest_registered", 0, Collections.<HallOfFameUser>emptyList(), DEFAULT_SCALE, DEFAULT_SCALE, DEFAULT_SCALE,
-                -1, -1, DEFAULT_SCALE, DEFAULT_DIRECTION, NO_ANIMATION, "", "");
+                -1, -1, DEFAULT_SCALE, DEFAULT_DIRECTION, NO_ANIMATION, "", "", DEFAULT_HALL_OF_FAME_COUNT);
 
         public final String backgroundUrl;
         public final String leftUrl;
@@ -123,6 +126,7 @@ public final class HotelViewLanding {
         public final String avatarAnimation;
         public final String hallOfFameLayout;
         public final String backgroundSchedule;
+        public final int hallOfFameCount;
 
         public Scene(String backgroundUrl, String leftUrl, String rightUrl, String drapeUrl,
                      int leftX, int leftY, int rightX, int rightY, int drapeX, int drapeY,
@@ -130,7 +134,7 @@ public final class HotelViewLanding {
                      int hallOfFameCurrencyType, List<HallOfFameUser> hallOfFameUsers,
                      int leftScale, int rightScale, int drapeScale,
                      int avatarX, int avatarY, int avatarScale, int avatarDirection, String avatarAnimation,
-                     String hallOfFameLayout, String backgroundSchedule) {
+                     String hallOfFameLayout, String backgroundSchedule, int hallOfFameCount) {
             this.backgroundUrl = backgroundUrl;
             this.leftUrl = leftUrl;
             this.rightUrl = rightUrl;
@@ -157,6 +161,7 @@ public final class HotelViewLanding {
             this.avatarAnimation = normalizeAnimation(avatarAnimation);
             this.hallOfFameLayout = normalizeHallOfFameLayout(hallOfFameLayout);
             this.backgroundSchedule = normalizeJsonArray(backgroundSchedule, MAX_BACKGROUND_SCHEDULE_LENGTH);
+            this.hallOfFameCount = clampHallOfFameCount(hallOfFameCount);
         }
 
         public static int clampScale(int scale) {
@@ -166,6 +171,11 @@ public final class HotelViewLanding {
 
         public static int clampDirection(int direction) {
             return direction >= 0 && direction <= 7 ? direction : DEFAULT_DIRECTION;
+        }
+
+        public static int clampHallOfFameCount(int count) {
+            if (count <= 0) return DEFAULT_HALL_OF_FAME_COUNT;
+            return Math.min(MAX_HALL_OF_FAME_COUNT, count);
         }
 
         public static String normalizeAnimation(String animation) {
@@ -257,6 +267,7 @@ public final class HotelViewLanding {
                             + "`avatar_animation` VARCHAR(16) NOT NULL DEFAULT '', "
                             + "`hall_of_fame_layout` VARCHAR(4096) NOT NULL DEFAULT '', "
                             + "`background_schedule` VARCHAR(4096) NOT NULL DEFAULT '', "
+                            + "`hall_of_fame_count` INT NOT NULL DEFAULT 10, "
                             + "PRIMARY KEY (`id`)"
                             + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
                     // Default scene: the Italian hotel artwork that ships with the nitro-assets, Hall of Fame on.
@@ -277,6 +288,7 @@ public final class HotelViewLanding {
                     { "avatar_animation", "VARCHAR(16) NOT NULL DEFAULT ''" },
                     { "hall_of_fame_layout", "VARCHAR(4096) NOT NULL DEFAULT ''" },
                     { "background_schedule", "VARCHAR(4096) NOT NULL DEFAULT ''" },
+                    { "hall_of_fame_count", "INT NOT NULL DEFAULT 10" },
             };
             for (String[] column : addedColumns) {
                 if (SchemaSupport.columnExists(connection, SETTINGS_TABLE, column[0])) continue;
@@ -456,12 +468,13 @@ public final class HotelViewLanding {
 
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection()) {
             try (PreparedStatement statement = connection.prepareStatement(
-                    "SELECT background_url, left_url, right_url, drape_url, left_x, left_y, right_x, right_y, drape_x, drape_y, hall_of_fame_x, hall_of_fame_y, hall_of_fame_enabled, hall_of_fame_mode, hall_of_fame_currency_type, left_scale, right_scale, drape_scale, avatar_x, avatar_y, avatar_scale, avatar_direction, avatar_animation, hall_of_fame_layout, background_schedule FROM `" + SETTINGS_TABLE + "` WHERE id = 1");
+                    "SELECT background_url, left_url, right_url, drape_url, left_x, left_y, right_x, right_y, drape_x, drape_y, hall_of_fame_x, hall_of_fame_y, hall_of_fame_enabled, hall_of_fame_mode, hall_of_fame_currency_type, left_scale, right_scale, drape_scale, avatar_x, avatar_y, avatar_scale, avatar_direction, avatar_animation, hall_of_fame_layout, background_schedule, hall_of_fame_count FROM `" + SETTINGS_TABLE + "` WHERE id = 1");
                  ResultSet set = statement.executeQuery()) {
                 if (set.next()) {
                     boolean hallOfFameEnabled = set.getBoolean("hall_of_fame_enabled");
                     String hallOfFameMode = normalizeHallOfFameMode(value(set.getString("hall_of_fame_mode")));
                     int hallOfFameCurrencyType = Math.max(0, set.getInt("hall_of_fame_currency_type"));
+                    int hallOfFameCount = Scene.clampHallOfFameCount(set.getInt("hall_of_fame_count"));
                     loadedScene = new Scene(
                             value(set.getString("background_url")),
                             value(set.getString("left_url")),
@@ -472,10 +485,10 @@ public final class HotelViewLanding {
                             set.getInt("drape_x"), set.getInt("drape_y"),
                             set.getInt("hall_of_fame_x"), set.getInt("hall_of_fame_y"),
                             hallOfFameEnabled, hallOfFameMode, hallOfFameCurrencyType,
-                            hallOfFameEnabled ? loadHallOfFameUsers(connection, hallOfFameMode, hallOfFameCurrencyType) : Collections.<HallOfFameUser>emptyList(),
+                            hallOfFameEnabled ? loadHallOfFameUsers(connection, hallOfFameMode, hallOfFameCurrencyType, hallOfFameCount) : Collections.<HallOfFameUser>emptyList(),
                             set.getInt("left_scale"), set.getInt("right_scale"), set.getInt("drape_scale"),
                             set.getInt("avatar_x"), set.getInt("avatar_y"), set.getInt("avatar_scale"), set.getInt("avatar_direction"), value(set.getString("avatar_animation")),
-                            value(set.getString("hall_of_fame_layout")), value(set.getString("background_schedule")));
+                            value(set.getString("hall_of_fame_layout")), value(set.getString("background_schedule")), hallOfFameCount);
                 }
             }
 
@@ -544,7 +557,7 @@ public final class HotelViewLanding {
     public static synchronized boolean saveScene(Scene next) {
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
              PreparedStatement statement = connection.prepareStatement(
-                     "UPDATE `" + SETTINGS_TABLE + "` SET background_url = ?, left_url = ?, right_url = ?, drape_url = ?, left_x = ?, left_y = ?, right_x = ?, right_y = ?, drape_x = ?, drape_y = ?, hall_of_fame_x = ?, hall_of_fame_y = ?, hall_of_fame_enabled = ?, hall_of_fame_mode = ?, hall_of_fame_currency_type = ?, left_scale = ?, right_scale = ?, drape_scale = ?, avatar_x = ?, avatar_y = ?, avatar_scale = ?, avatar_direction = ?, avatar_animation = ?, hall_of_fame_layout = ?, background_schedule = ? WHERE id = 1")) {
+                     "UPDATE `" + SETTINGS_TABLE + "` SET background_url = ?, left_url = ?, right_url = ?, drape_url = ?, left_x = ?, left_y = ?, right_x = ?, right_y = ?, drape_x = ?, drape_y = ?, hall_of_fame_x = ?, hall_of_fame_y = ?, hall_of_fame_enabled = ?, hall_of_fame_mode = ?, hall_of_fame_currency_type = ?, left_scale = ?, right_scale = ?, drape_scale = ?, avatar_x = ?, avatar_y = ?, avatar_scale = ?, avatar_direction = ?, avatar_animation = ?, hall_of_fame_layout = ?, background_schedule = ?, hall_of_fame_count = ? WHERE id = 1")) {
             statement.setString(1, next.backgroundUrl);
             statement.setString(2, next.leftUrl);
             statement.setString(3, next.rightUrl);
@@ -570,6 +583,7 @@ public final class HotelViewLanding {
             statement.setString(23, next.avatarAnimation);
             statement.setString(24, next.hallOfFameLayout);
             statement.setString(25, next.backgroundSchedule);
+            statement.setInt(26, next.hallOfFameCount);
 
             if (statement.executeUpdate() != 1) return false;
 
@@ -675,26 +689,29 @@ public final class HotelViewLanding {
         return "latest_registered";
     }
 
-    private static List<HallOfFameUser> loadHallOfFameUsers(Connection connection, String mode, int currencyType) throws SQLException {
+    private static List<HallOfFameUser> loadHallOfFameUsers(Connection connection, String mode, int currencyType, int count) throws SQLException {
         String query;
         switch (mode) {
             case "online_time":
-                query = "SELECT u.id, u.username, u.look, u.gender FROM users u INNER JOIN users_settings s ON s.user_id = u.id ORDER BY s.online_time DESC, u.id DESC LIMIT 10";
+                query = "SELECT u.id, u.username, u.look, u.gender FROM users u INNER JOIN users_settings s ON s.user_id = u.id ORDER BY s.online_time DESC, u.id DESC LIMIT ?";
                 break;
             case "achievement_score":
-                query = "SELECT u.id, u.username, u.look, u.gender FROM users u INNER JOIN users_settings s ON s.user_id = u.id ORDER BY s.achievement_score DESC, u.id DESC LIMIT 10";
+                query = "SELECT u.id, u.username, u.look, u.gender FROM users u INNER JOIN users_settings s ON s.user_id = u.id ORDER BY s.achievement_score DESC, u.id DESC LIMIT ?";
                 break;
             case "currency":
-                query = "SELECT u.id, u.username, u.look, u.gender FROM users u INNER JOIN users_currency c ON c.user_id = u.id WHERE c.type = ? ORDER BY c.amount DESC, u.id DESC LIMIT 10";
+                query = "SELECT u.id, u.username, u.look, u.gender FROM users u INNER JOIN users_currency c ON c.user_id = u.id WHERE c.type = ? ORDER BY c.amount DESC, u.id DESC LIMIT ?";
                 break;
             default:
-                query = "SELECT id, username, look, gender FROM users ORDER BY account_created DESC, id DESC LIMIT 10";
+                query = "SELECT id, username, look, gender FROM users ORDER BY account_created DESC, id DESC LIMIT ?";
         }
 
-        List<HallOfFameUser> users = new ArrayList<>(10);
+        List<HallOfFameUser> users = new ArrayList<>(count);
 
         try (PreparedStatement statement = connection.prepareStatement(query)) {
-            if ("currency".equals(mode)) statement.setInt(1, currencyType);
+            int parameter = 1;
+
+            if ("currency".equals(mode)) statement.setInt(parameter++, currencyType);
+            statement.setInt(parameter, count);
 
             try (ResultSet set = statement.executeQuery()) {
                 while (set.next()) {

@@ -43,6 +43,16 @@ public class HotelViewSceneScaleTest {
     }
 
     @Test
+    public void theHallOfFameShowsTenRanksUnlessTheOwnerPicksAnotherSize() {
+        assertEquals(10, HotelViewLanding.Scene.EMPTY.hallOfFameCount);
+        assertEquals(10, HotelViewLanding.Scene.clampHallOfFameCount(0));
+        assertEquals(10, HotelViewLanding.Scene.clampHallOfFameCount(-3));
+        assertEquals(5, HotelViewLanding.Scene.clampHallOfFameCount(5));
+        assertEquals(20, HotelViewLanding.Scene.clampHallOfFameCount(20));
+        assertEquals(20, HotelViewLanding.Scene.clampHallOfFameCount(500));
+    }
+
+    @Test
     public void theHallOfFameLayoutIsKeptOnlyWhenItIsAJsonArray() {
         assertEquals("", HotelViewLanding.Scene.normalizeHallOfFameLayout(null));
         assertEquals("", HotelViewLanding.Scene.normalizeHallOfFameLayout("{\"x\":1}"));
