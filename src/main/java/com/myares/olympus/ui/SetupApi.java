@@ -346,6 +346,11 @@ final class SetupApi {
             return HttpResponses.error(HttpResponseStatus.INTERNAL_SERVER_ERROR, "write_failed");
         }
 
+        Map<String, String> previous = new LinkedHashMap<>();
+        for (String key : changes.keySet()) {
+            previous.put(key, emulatorSettings.value(key));
+        }
+
         if (!changes.isEmpty()) {
             try {
                 emulatorSettings.store(changes);
@@ -356,8 +361,8 @@ final class SetupApi {
         }
 
         /*
-         * The files are worked out from the settings just stored, so they come second. A failed write leaves
-         * those settings in place and the setup open: sending the same answer again finishes it.
+         * The files are worked out from the settings just stored, so they come second. A failed write puts
+         * the settings back: the hotel is as it was and the setup stays open.
          */
         try {
             DiscoveredDefaults discovered = discover(request);
@@ -366,6 +371,13 @@ final class SetupApi {
             store.save(renderer, ui, discovered);
         } catch (IOException e) {
             LOGGER.error("Olympus UI -> could not write the UI configuration into {}", store.directory(), e);
+            if (!previous.isEmpty()) {
+                try {
+                    emulatorSettings.store(previous);
+                } catch (SQLException restoreError) {
+                    LOGGER.error("Olympus UI -> could not put back {}", previous.keySet(), restoreError);
+                }
+            }
             return HttpResponses.error(HttpResponseStatus.INTERNAL_SERVER_ERROR, "write_failed");
         }
 

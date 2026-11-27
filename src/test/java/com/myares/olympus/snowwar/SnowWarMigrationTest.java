@@ -40,11 +40,11 @@ public class SnowWarMigrationTest {
         assertFalse(items.replace("\r\n", "").contains("\n"));
     }
 
-    /* A setting the engine reads but the migration never adds is logged as missing on every read. */
+    /* A read that names its key instead of going through SnowWarSetting is logged as missing on every read: the migration seeds only those. */
     @Test
     public void everySettingTheEngineReadsIsSeeded() throws IOException {
         Set<String> seeded = new HashSet<>();
-        for (String[] setting : SnowWarMigration.SETTINGS) assertTrue(setting[0], seeded.add(setting[0]));
+        for (SnowWarSetting setting : SnowWarSetting.values()) assertTrue(setting.key, seeded.add(setting.key));
 
         Set<String> missing = new TreeSet<>();
         try (Stream<Path> files = Files.walk(SOURCES)) {
@@ -68,7 +68,7 @@ public class SnowWarMigrationTest {
     @Test
     public void theDefaultsInCodeAreTheSeededValues() throws IOException {
         Map<String, String> seeded = new HashMap<>();
-        for (String[] setting : SnowWarMigration.SETTINGS) seeded.put(setting[0], setting[1]);
+        for (SnowWarSetting setting : SnowWarSetting.values()) seeded.put(setting.key, setting.seed);
 
         Set<String> different = new TreeSet<>();
         try (Stream<Path> files = Files.walk(SOURCES)) {

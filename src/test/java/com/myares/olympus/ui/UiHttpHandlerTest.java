@@ -327,6 +327,21 @@ public class UiHttpHandlerTest {
     }
 
     @Test
+    public void aConfigurationThatCannotBeWrittenPutsTheSettingsBack() {
+        stored.put("ws.nitro.ip.header", "X-Forwarded-For");
+        /* A file where the folder should be: the settings store fine, the files cannot be written. */
+        File blocked = new File(new File(temp.getRoot(), "secret.txt"), "configuration");
+        settings = new UiSettings(true, "0.0.0.0", 8088, null, null, blocked, "", 2096, "", null, null, null);
+        handler = new UiHttpHandler(new SetupApi(new SetupStore(blocked), new SetupAuthorization(TOKEN), settings, false, host -> { }, emulatorSettings), settings);
+
+        FullHttpResponse response = post("/api/setup", "{\"proxy\":{\"ip.header\":\"X-Real-IP\"}}", TOKEN);
+
+        assertEquals(500, status(response));
+        assertTrue(body(response).contains("write_failed"));
+        assertEquals("X-Forwarded-For", stored.get("ws.nitro.ip.header"));
+    }
+
+    @Test
     public void unknownApiAndWrongMethodsAreRejected() {
         assertEquals(404, status(get("/api/nope")));
         assertEquals(405, status(post("/assets/app.js", "", null)));

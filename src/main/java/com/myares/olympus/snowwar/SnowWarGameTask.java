@@ -29,6 +29,7 @@ import com.myares.olympus.snowwar.mapping.SnowWarMap;
 import com.myares.olympus.snowwar.objects.SnowWarAvatarObject;
 import com.myares.olympus.snowwar.objects.SnowWarMachineObject;
 import com.myares.olympus.snowwar.objects.SnowWarPileObject;
+import com.myares.olympus.snowwar.objects.SnowWarSnowballSource;
 import com.myares.olympus.snowwar.objects.SnowWarSnowballObject;
 import com.myares.olympus.snowwar.objects.SnowWarTreeObject;
 import com.myares.olympus.snowwar.outgoing.SnowStormGameStatusComposer;
@@ -248,8 +249,7 @@ public class SnowWarGameTask implements Runnable {
 
         List<SnowWarDelayedEvent> delayedCollisionEvents = new ArrayList<>();
         List<SnowWarMachineObject> machinesPendingSnowball = new ArrayList<>();
-        List<MachinePickup> machinePickups = new ArrayList<>();
-        List<PilePickup> pilePickups = new ArrayList<>();
+        List<Pickup> pickups = new ArrayList<>();
 
         // Build the AIR subturn event lists; drain handler events into subturn 0.
         for (int i = 0; i < SnowWarConstants.SUBTURNS_PER_TICK; i++) {
@@ -313,31 +313,14 @@ public class SnowWarGameTask implements Runnable {
                 if (!attr.tickSnowballPickupTimer()) {
                     continue;
                 }
-                boolean pickedUp = false;
-                for (SnowWarMachineObject machine : this.game.getMachines()) {
-                    if (machine.canPlayerPickup(attr)) {
-                        machine.reservePickup();
-                        attr.resetSnowballPickupTimer();
-                        subturnEvents.add(
-                                new SnowWarMachineTransferSnowballEvent(player.getObjectId(), machine.getObjectId()));
-                        machinePickups.add(new MachinePickup(machine, attr));
-                        pickedUp = true;
-                        break;
-                    }
-                }
-                if (pickedUp) {
+                SnowWarSnowballSource source = this.pickupSourceFor(attr);
+                if (source == null) {
                     continue;
                 }
-                for (SnowWarPileObject pile : this.game.getPiles()) {
-                    if (pile.canPlayerPickup(attr)) {
-                        pile.reservePickup();
-                        attr.resetSnowballPickupTimer();
-                        subturnEvents.add(
-                                new SnowWarMachineTransferSnowballEvent(player.getObjectId(), pile.getObjectId()));
-                        pilePickups.add(new PilePickup(pile, attr));
-                        break;
-                    }
-                }
+                source.reservePickup();
+                attr.resetSnowballPickupTimer();
+                subturnEvents.add(new SnowWarMachineTransferSnowballEvent(player.getObjectId(), source.getObjectId()));
+                pickups.add(new Pickup(source, attr));
             }
         }
 
@@ -349,50 +332,36 @@ public class SnowWarGameTask implements Runnable {
         for (SnowWarMachineObject machine : machinesPendingSnowball) {
             machine.addSnowball();
         }
-        for (MachinePickup pickup : machinePickups) {
-            pickup.machine().transferReservedSnowballTo(pickup.attributes());
-        }
-        for (PilePickup pickup : pilePickups) {
-            pickup.pile().transferReservedSnowballTo(pickup.attributes());
+        for (Pickup pickup : pickups) {
+            pickup.source.transferReservedSnowballTo(pickup.attributes);
         }
 
         // === PHASE 7: Apply collision results (hits, stuns) ===
         this.processDelayedCollisions(delayedCollisionEvents);
     }
 
-    private static final class MachinePickup {
-        private final SnowWarMachineObject machine;
-        private final SnowWarAttributes attributes;
-
-        MachinePickup(SnowWarMachineObject machine, SnowWarAttributes attributes) {
-            this.machine = machine;
-            this.attributes = attributes;
+    /* A machine comes before a pile for a player who stands at both. */
+    private SnowWarSnowballSource pickupSourceFor(SnowWarAttributes attributes) {
+        for (SnowWarMachineObject machine : this.game.getMachines()) {
+            if (machine.canPlayerPickup(attributes)) {
+                return machine;
+            }
         }
-
-        public SnowWarMachineObject machine() {
-            return this.machine;
+        for (SnowWarPileObject pile : this.game.getPiles()) {
+            if (pile.canPlayerPickup(attributes)) {
+                return pile;
+            }
         }
-
-        public SnowWarAttributes attributes() {
-            return this.attributes;
-        }
+        return null;
     }
 
-    private static final class PilePickup {
-        private final SnowWarPileObject pile;
-        private final SnowWarAttributes attributes;
+    private static final class Pickup {
+        final SnowWarSnowballSource source;
+        final SnowWarAttributes attributes;
 
-        PilePickup(SnowWarPileObject pile, SnowWarAttributes attributes) {
-            this.pile = pile;
+        Pickup(SnowWarSnowballSource source, SnowWarAttributes attributes) {
+            this.source = source;
             this.attributes = attributes;
-        }
-
-        public SnowWarPileObject pile() {
-            return this.pile;
-        }
-
-        public SnowWarAttributes attributes() {
-            return this.attributes;
         }
     }
 

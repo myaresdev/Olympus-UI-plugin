@@ -10,6 +10,7 @@ import org.junit.Test;
 import com.myares.olympus.snowwar.events.SnowWarGameEvent;
 import com.myares.olympus.snowwar.mapping.SnowWarItem;
 import com.myares.olympus.snowwar.mapping.SnowWarTile;
+import com.myares.olympus.snowwar.objects.SnowWarMachineObject;
 import com.myares.olympus.snowwar.objects.SnowWarPileObject;
 
 public class SnowWarAirParityTest {
@@ -62,6 +63,30 @@ public class SnowWarAirParityTest {
 
         attributes.setCurrentPosition(new SnowWarPoint(5, 6));
         assertFalse(pile.canPlayerPickup(attributes));
+    }
+
+    @Test
+    public void aMachineHandsOverOnlyTheSnowballsItHasNotPromised() {
+        SnowWarMachineObject machine = new SnowWarMachineObject(8, 4, 5);
+        SnowWarAttributes first = new SnowWarAttributes();
+        first.setCurrentPosition(new SnowWarPoint(4, 6));
+        SnowWarAttributes second = new SnowWarAttributes();
+        second.setCurrentPosition(new SnowWarPoint(4, 6));
+
+        assertFalse(machine.canPlayerPickup(first));
+
+        machine.addSnowball();
+        assertTrue(machine.canPlayerPickup(first));
+        machine.reservePickup();
+        assertFalse(machine.canPlayerPickup(second));
+
+        machine.transferReservedSnowballTo(first);
+        assertEquals(0, machine.getSnowballCount());
+        assertEquals(1, first.getSnowballCount().get());
+
+        machine.addSnowball();
+        second.setCurrentPosition(new SnowWarPoint(5, 5));
+        assertFalse(machine.canPlayerPickup(second));
     }
 
     @Test

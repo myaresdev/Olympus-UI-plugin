@@ -34,6 +34,9 @@ import java.util.StringJoiner;
 public class FloorPlanSaveEvent extends MessageHandler {
     public static final int HEADER = Incoming.FloorPlanEditorSaveEvent;
 
+    static final String DOOR_OUTSIDE_MAP = "${notification.floorplan_editor.error.message.entry_tile_outside_map}";
+    static final String DOOR_NOT_ON_TILE = "${notification.floorplan_editor.error.message.entry_not_on_tile}";
+
     @Override
     public int getRatelimit() {
         return 500;
@@ -55,7 +58,8 @@ public class FloorPlanSaveEvent extends MessageHandler {
 
         StringJoiner errors = new StringJoiner("<br />");
         String map = this.packet.readString().replace("X", "x");
-        String[] mapRows = map.split("\r");
+        /* The rows as RoomLayout.parse reads them. */
+        String[] mapRows = map.replace("\n", "").split("\r");
         int firstRowSize = mapRows[0].length();
 
         if (Emulator.getConfig().getBoolean("hotel.room.floorplan.check.enabled")) {
@@ -63,7 +67,8 @@ public class FloorPlanSaveEvent extends MessageHandler {
 
             for (int row = 0; row < mapRows.length; row++) {
                 if (mapRows[row].length() != firstRowSize) {
-                    errors.add("(General): Line " + (row + 1) + " is of different length than line 1");
+                    errors.add(Emulator.getTexts().getValue("olympus.floorplan.uneven_rows", "La riga %row% ha una lunghezza diversa dalla riga 1.")
+                            .replace("%row%", Integer.toString(row + 1)));
                     break;
                 }
             }
@@ -83,7 +88,7 @@ public class FloorPlanSaveEvent extends MessageHandler {
             }
 
             if (errors.length() > 0) {
-                this.client.sendResponse(new BubbleAlertComposer(BubbleAlertKeys.FLOORPLAN_EDITOR_ERROR.key, errors.toString()));
+                sendError(errors.toString());
                 return;
             }
         }
@@ -91,11 +96,9 @@ public class FloorPlanSaveEvent extends MessageHandler {
         int doorX = this.packet.readInt();
         int doorY = this.packet.readInt();
 
-        if (doorX < 0 || doorY < 0 || doorY >= mapRows.length || doorX >= mapRows[doorY].length()) {
-            errors.add("${notification.floorplan_editor.error.message.entry_tile_outside_map}");
-        } else if (mapRows[doorY].charAt(doorX) == 'x') {
-            errors.add("${notification.floorplan_editor.error.message.entry_not_on_tile}");
-        }
+        /* Checked here and not after the layout is parsed: by then the furni of the removed tiles are gone. */
+        String doorError = doorError(mapRows, doorX, doorY);
+        if (doorError != null) errors.add(doorError);
 
         int doorRotation = this.packet.readInt();
         if (doorRotation < 0 || doorRotation > 7) {
@@ -121,7 +124,7 @@ public class FloorPlanSaveEvent extends MessageHandler {
         boolean pickUpFurniOfRemovedTiles = this.packet.bytesAvailable() >= 1 && this.packet.readBoolean();
 
         if (errors.length() > 0) {
-            this.client.sendResponse(new BubbleAlertComposer(BubbleAlertKeys.FLOORPLAN_EDITOR_ERROR.key, errors.toString()));
+            sendError(errors.toString());
             return;
         }
 
@@ -137,9 +140,9 @@ public class FloorPlanSaveEvent extends MessageHandler {
             layout.setHeightmap(map);
             layout.parse();
 
+            /* RoomLayout.parse is the emulator's: a build that reads the rows differently must not store a room without a door. */
             if (layout.getDoorTile() == null) {
-                this.client.sendResponse(new BubbleAlertComposer(BubbleAlertKeys.FLOORPLAN_EDITOR_ERROR.key,
-                        "${notification.floorplan_editor.error.message.entry_not_on_tile}"));
+                sendError(DOOR_NOT_ON_TILE);
                 ((CustomRoomLayout) layout).needsUpdate(false);
                 Emulator.getGameEnvironment().getRoomManager().unloadRoom(room);
                 return;
@@ -169,6 +172,26 @@ public class FloorPlanSaveEvent extends MessageHandler {
         for (Habbo visitor : habbos) {
             visitor.getClient().sendResponse(message);
         }
+    }
+
+    private void sendError(String errors) {
+        this.client.sendResponse(new BubbleAlertComposer(BubbleAlertKeys.FLOORPLAN_EDITOR_ERROR.key, errors));
+    }
+
+    /*
+     * Null when RoomLayout.parse will put a tile under the door. The first row sets the width of the
+     * layout: a shorter row is filled up to it before it is stored, a longer one gets no tiles at all.
+     */
+    static String doorError(String[] mapRows, int doorX, int doorY) {
+        if (doorX < 0 || doorY < 0 || doorY >= mapRows.length || doorX >= mapRows[doorY].length()) {
+            return DOOR_OUTSIDE_MAP;
+        }
+
+        if (mapRows[doorY].charAt(doorX) == 'x' || mapRows[doorY].length() > mapRows[0].length()) {
+            return DOOR_NOT_ON_TILE;
+        }
+
+        return null;
     }
 
     /* Returns the heightmap to store: the one sent, widened when a furni left in place would end up off the map. */

@@ -90,12 +90,12 @@ public class SnowWarGame {
         this.mapId = mapId;
         this.map = SnowWarMapsManager.getMap(mapId);
 
-        this.gameLengthSeconds = setting("gamecenter.snowwar.game.length.seconds", 180);
-        this.preparingSeconds = setting("gamecenter.snowwar.preparing.seconds", 10);
-        this.restartSeconds = setting("gamecenter.snowwar.restart.seconds", 30);
+        this.gameLengthSeconds = SnowWarSetting.GAME_LENGTH_SECONDS.asInt();
+        this.preparingSeconds = SnowWarSetting.PREPARING_SECONDS.asInt();
+        this.restartSeconds = SnowWarSetting.RESTART_SECONDS.asInt();
         // 0 switches idle removal off; the warning comes this long before removal.
-        int idleTimeoutSeconds = setting("gamecenter.snowwar.idle.timeout.seconds", 60);
-        int idleWarningSeconds = setting("gamecenter.snowwar.idle.warning.seconds", 15);
+        int idleTimeoutSeconds = SnowWarSetting.IDLE_TIMEOUT_SECONDS.asInt();
+        int idleWarningSeconds = SnowWarSetting.IDLE_WARNING_SECONDS.asInt();
         this.idleTimeoutMs = idleTimeoutSeconds <= 0 ? 0 : Math.max(20, idleTimeoutSeconds) * 1000L;
         this.idleWarningMs = Math.min(this.idleTimeoutMs, Math.max(5, idleWarningSeconds) * 1000L);
 
@@ -130,11 +130,6 @@ public class SnowWarGame {
                         new SnowWarMachineObject(this.nextObjectId(), machinePosition.getX(), machinePosition.getY()));
             }
         }
-    }
-
-    /** All SnowWar match settings come from emulator_settings through here. */
-    private static int setting(String key, int defaultValue) {
-        return Emulator.getConfig().getInt(key, defaultValue);
     }
 
     public int getId() {
@@ -444,7 +439,7 @@ public class SnowWarGame {
         }
 
         int blockSeconds = this.state == SnowWarGameState.RUNNING
-                ? Math.max(0, setting("gamecenter.game.leave.block.seconds", 180))
+                ? Math.max(0, SnowWarSetting.LEAVE_BLOCK_SECONDS.asInt())
                 : 0;
         SnowWarManager.getInstance().blockUser(userId, blockSeconds);
 

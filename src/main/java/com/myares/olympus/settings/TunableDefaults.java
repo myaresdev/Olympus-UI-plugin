@@ -44,6 +44,7 @@ public final class TunableDefaults {
     static final String[][] TEXTS = {
             {"olympus.voice.wait", "Aspetta qualche secondo prima di inviare un altro vocale."},
             {"olympus.voice.error", "Impossibile inviare il vocale."},
+            {"olympus.floorplan.uneven_rows", "La riga %row% ha una lunghezza diversa dalla riga 1."},
     };
 
     private TunableDefaults() {

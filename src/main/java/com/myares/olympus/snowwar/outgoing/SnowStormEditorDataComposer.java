@@ -5,12 +5,12 @@
 package com.myares.olympus.snowwar.outgoing;
 
 import java.util.List;
-import com.eu.habbo.Emulator;
 import com.myares.olympus.snowwar.mapping.SnowWarItem;
 import com.myares.olympus.snowwar.mapping.SnowWarMap;
 import com.eu.habbo.messages.ServerMessage;
 import com.eu.habbo.messages.outgoing.MessageComposer;
 import com.myares.olympus.snowwar.SnowWarHeaders;
+import com.myares.olympus.snowwar.SnowWarSetting;
 
 /**
  * Arena map handed to a user opening the editor straight from the queue (no
@@ -32,7 +32,7 @@ public class SnowStormEditorDataComposer extends MessageComposer {
     protected ServerMessage composeInternal() {
         this.response.init(SnowWarHeaders.SnowStormLevelDataComposer);
 
-        this.response.appendInt(Emulator.getConfig().getInt("gamecenter.snowwar.game.length.seconds", 180));
+        this.response.appendInt(SnowWarSetting.GAME_LENGTH_SECONDS.asInt());
         this.response.appendInt(this.map.getMapId());
         this.response.appendInt(2); // teamCount
         this.response.appendInt(0); // no players in the editor

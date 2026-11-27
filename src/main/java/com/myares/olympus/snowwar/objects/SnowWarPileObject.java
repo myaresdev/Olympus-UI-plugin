@@ -10,49 +10,17 @@ import com.myares.olympus.snowwar.SnowWarMath;
 import com.eu.habbo.messages.ServerMessage;
 
 /** A finite official {@code snst_ballpile}. Position is in tile coordinates. */
-public class SnowWarPileObject extends SnowWarGameObject {
-
-    private final int x;
-    private final int y;
-    private int snowballCount = SnowWarConstants.PILE_MAX_SNOWBALL_CAPACITY;
-    private int reservedPickups;
+public class SnowWarPileObject extends SnowWarSnowballSource {
 
     public SnowWarPileObject(int objectId, int x, int y) {
-        super(objectId);
-        this.x = x;
-        this.y = y;
+        super(objectId, x, y, SnowWarConstants.PILE_MAX_SNOWBALL_CAPACITY);
     }
 
-    public int getX() {
-        return this.x;
-    }
-
-    public int getY() {
-        return this.y;
-    }
-
-    public int getSnowballCount() {
-        return this.snowballCount;
-    }
-
-    public boolean canPlayerPickup(SnowWarAttributes attributes) {
+    @Override
+    protected boolean isAtPickupPosition(SnowWarAttributes attributes) {
         int distance = Math.abs(attributes.getCurrentPosition().getX() - this.x)
                 + Math.abs(attributes.getCurrentPosition().getY() - this.y);
-        return distance == 1 && attributes.canPickUpSnowball() && this.snowballCount > this.reservedPickups;
-    }
-
-    public void reservePickup() {
-        this.reservedPickups++;
-    }
-
-    public void transferReservedSnowballTo(SnowWarAttributes attributes) {
-        if (this.reservedPickups > 0) {
-            this.reservedPickups--;
-        }
-        if (this.snowballCount > 0 && attributes.getSnowballCount().get() < SnowWarConstants.MAX_SNOWBALLS) {
-            this.snowballCount--;
-            attributes.getSnowballCount().incrementAndGet();
-        }
+        return distance == 1;
     }
 
     @Override

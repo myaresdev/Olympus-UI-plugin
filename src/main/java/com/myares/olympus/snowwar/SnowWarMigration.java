@@ -31,28 +31,7 @@ public final class SnowWarMigration {
     public static final String[] PERMISSIONS = {SnowWarManager.BUILD_PERMISSION, SAVE_COMMAND_PERMISSION};
     public static final String SEEDED_KEY = "olympus.snowwar.permissions_seeded";
     public static final String BASE_MODEL = "snowstorm_arena_1";
-    public static final String ARCTIC_BACKGROUND = "gamecenter.snowwar.arctic.bg";
     private static final String MISSPELLED_ARCTIC_BACKGROUND = "gamecenter.snowwar.artic.bg";
-
-    static final String[][] SETTINGS = {
-            {"gamecenter.snowwar.enabled", "1"},
-            {"gamecenter.snowwar.players.min", "2"},
-            {"gamecenter.snowwar.game.start.time", "15"},
-            {"gamecenter.snowwar.game.length.seconds", "180"},
-            {"gamecenter.snowwar.preparing.seconds", "10"},
-            {"gamecenter.snowwar.restart.seconds", "30"},
-            {"gamecenter.snowwar.queue.match.max", "8"},
-            {"gamecenter.snowwar.games.max.concurrent", "1"},
-            {"gamecenter.snowwar.map.model.1", BASE_MODEL},
-            {"gamecenter.snowwar.idle.timeout.seconds", "60"},
-            {"gamecenter.snowwar.idle.warning.seconds", "15"},
-            {ARCTIC_BACKGROUND, "https://images.habbo.com/c_images/DEV_tests/snst_bg_1_a_big.png"},
-            {"gamecenter.snowwar.dragoncave.bg", "https://images.habbo.com/c_images/DEV_tests/snst_bg_2_big.png"},
-            {"gamecenter.snowwar.fightnight.bg", "https://images.habbo.com/c_images/DEV_tests/snst_bg_3_noscale.png"},
-            {"gamecenter.game.leave.block.seconds", "180"},
-            {"gamecenter.games.free.daily", "10"},
-            {SnowWarFriendActivity.ENABLED, "1"},
-    };
 
     static final String[][] TEXTS = {
             {"commands.keys.cmd_snowwar_save", "snowwarsave"},
@@ -72,7 +51,7 @@ public final class SnowWarMigration {
             seedArenas(connection);
             seedTokenOffers(connection);
             seedBaseModel(connection);
-            renameSetting(connection, MISSPELLED_ARCTIC_BACKGROUND, ARCTIC_BACKGROUND);
+            renameSetting(connection, MISSPELLED_ARCTIC_BACKGROUND, SnowWarSetting.ARCTIC_BACKGROUND.key);
             seedSettings();
             seedTexts(connection);
             seedPermissions(connection);
@@ -198,9 +177,9 @@ public final class SnowWarMigration {
     }
 
     private static void seedSettings() {
-        for (String[] setting : SETTINGS) {
+        for (SnowWarSetting setting : SnowWarSetting.values()) {
             // register() skips a key the hotel already has.
-            SettingDefaults.register(Emulator.getConfig(), setting[0], setting[1]);
+            SettingDefaults.register(Emulator.getConfig(), setting.key, setting.seed);
         }
     }
 

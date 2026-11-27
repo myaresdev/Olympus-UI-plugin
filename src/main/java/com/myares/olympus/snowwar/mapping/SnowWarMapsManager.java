@@ -27,7 +27,7 @@ import org.slf4j.LoggerFactory;
 import com.eu.habbo.Emulator;
 import com.myares.olympus.snowwar.SnowWarArenaDefinition;
 import com.myares.olympus.snowwar.SnowWarManager;
-import com.myares.olympus.snowwar.SnowWarMigration;
+import com.myares.olympus.snowwar.SnowWarSetting;
 import com.myares.olympus.snowwar.SnowWarPoint;
 
 /**
@@ -532,17 +532,17 @@ public final class SnowWarMapsManager {
         int offsetZ;
         switch (mapId) {
             case 8:
-                configKey = SnowWarMigration.ARCTIC_BACKGROUND;
+                configKey = SnowWarSetting.ARCTIC_BACKGROUND.key;
                 y = 19;
                 offsetZ = 10000;
                 break;
             case 9:
-                configKey = "gamecenter.snowwar.dragoncave.bg";
+                configKey = SnowWarSetting.DRAGONCAVE_BACKGROUND.key;
                 y = 22;
                 offsetZ = 9920;
                 break;
             case 11:
-                configKey = "gamecenter.snowwar.fightnight.bg";
+                configKey = SnowWarSetting.FIGHTNIGHT_BACKGROUND.key;
                 y = 22;
                 offsetZ = 9950;
                 break;

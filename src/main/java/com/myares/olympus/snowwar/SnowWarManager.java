@@ -70,7 +70,7 @@ public class SnowWarManager {
     private final SnowWarLeaderboardRepository leaderboard = new SnowWarLeaderboardRepository(this::openConnection);
     private final SnowWarTokenOfferRepository tokenOffers = new SnowWarTokenOfferRepository(this::openConnection);
     private final SnowWarGameCharges charges = new SnowWarGameCharges(
-            this.tokenOffers, LocalDate::now, () -> Emulator.getConfig().getInt("gamecenter.games.free.daily", 10));
+            this.tokenOffers, LocalDate::now, SnowWarSetting.FREE_GAMES_PER_DAY::asInt);
     private final SnowWarScoreWriter scoreWriter =
             new SnowWarScoreWriter(this.leaderboard::recordScores, (task, delayMs) -> schedule(task, delayMs) != null);
 
@@ -121,23 +121,23 @@ public class SnowWarManager {
     }
 
     public boolean isEnabled() {
-        return Emulator.getConfig().getBoolean("gamecenter.snowwar.enabled", true);
+        return SnowWarSetting.ENABLED.isOn();
     }
 
     public int getMinimumPlayers() {
-        return Math.max(1, Emulator.getConfig().getInt("gamecenter.snowwar.players.min", 2));
+        return Math.max(1, SnowWarSetting.MINIMUM_PLAYERS.asInt());
     }
 
     private int getMaximumMatchPlayers() {
-        return Math.max(2, Emulator.getConfig().getInt("gamecenter.snowwar.queue.match.max", 8));
+        return Math.max(2, SnowWarSetting.MAXIMUM_MATCH_PLAYERS.asInt());
     }
 
     private int getMaxConcurrentGames() {
-        return Math.max(1, Emulator.getConfig().getInt("gamecenter.snowwar.games.max.concurrent", 1));
+        return Math.max(1, SnowWarSetting.MAXIMUM_CONCURRENT_GAMES.asInt());
     }
 
     private int getLobbyCountdownSeconds() {
-        return Math.max(1, Emulator.getConfig().getInt("gamecenter.snowwar.game.start.time", 15));
+        return Math.max(1, SnowWarSetting.LOBBY_COUNTDOWN_SECONDS.asInt());
     }
 
     public SnowWarGame getGameByUserId(int userId) {

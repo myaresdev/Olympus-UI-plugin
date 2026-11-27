@@ -22,8 +22,6 @@ import java.util.List;
 public final class SnowWarFriendActivity {
     private static final Logger LOGGER = LoggerFactory.getLogger(SnowWarFriendActivity.class);
 
-    public static final String ENABLED = "hotel.friendbar.activity.games";
-
     /** The game name the client reads as gamecenter.<name>.name. */
     public static final String SNOWSTORM = "snowwar";
 
@@ -42,7 +40,7 @@ public final class SnowWarFriendActivity {
         if (data == null || data.isEmpty()) return 0;
 
         try {
-            if (!Emulator.getConfig().getBoolean(ENABLED, true)) return 0;
+            if (!SnowWarSetting.FRIEND_ACTIVITY.isOn()) return 0;
 
             List<Habbo> recipients = recipients(actor);
             if (recipients.isEmpty()) return 0;
