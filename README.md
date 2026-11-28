@@ -111,6 +111,15 @@ JUnit on pure components: Origin whitelist, chat masking, room queue state, mark
 - `plugin.json`: `name` "Olympus UI" without `author` (`:plugins` prints `name + " By " + author`). Centralised `DisconnectReasons`. Octane → Olympus-UI rebrand in comments and banner.
 - Licence: GPL-3.0 (`LICENSE`). The SnowStorm engine derives from Polaris-Emulator (GPL-3.0); the vendored jBCrypt keeps its ISC licence.
 
+### Other CMSs
+
+- No AtomCMS table, route or setting is read. From the CMS the plugin needs only what it writes in the Arcturus `users` table: `auth_ticket` (login) and `password` (hotel setup). Verified on AtomCMS only.
+- Login: the plugin does not serve `/api/auth/*`; the CMS writes `users.auth_ticket` and opens the client with `?sso=<ticket>`.
+- Hotel setup: unlocked by the account behind the ticket (rank ≥ `olympus.ui.setup.min.rank`) typing its password again, checked against a bcrypt hash (`$2a$`, `$2b$`, `$2x$`, `$2y$`). A CMS with another hash format gets `password_hash_unsupported`: use the one-time setup token printed in the emulator log.
+- Site discovery: the `Origin` header of the page that hosts the client gives `url.prefix`, `asset.url` and `gamedata.url`, and its host is added to `websockets.whitelist`. Nothing to configure per CMS.
+- Folders: «Website public folder on the server» is the public root of whatever CMS is installed (`usercontent/` is created there); «Assets folder on the server» is the folder published as `nitro-assets`.
+- Without a web server for the files: `olympus.ui.dir` (client build) and `olympus.ui.assets.dir` (`/nitro-assets/*`) make the plugin serve them. The login ticket still comes from a CMS.
+
 ---
 
 ## 🇮🇹
@@ -217,6 +226,15 @@ JUnit sulle componenti pure: whitelist Origin, mascheramento chat, stato coda st
 - Non sostituire il jar con l'emulatore in esecuzione: la JVM carica le classi in modo lazy e un jar sostituito a caldo causa `ZipException` / `NoClassDefFoundError` nei primi handler non ancora caricati. Lo script di build parcheggia il jar in `stack/builds/` se rileva l'emulatore attivo.
 - `plugin.json`: `name` «Olympus UI» senza `author` (`:plugins` stampa `name + " By " + author`). `DisconnectReasons` centralizzato. Rebrand Octane → Olympus-UI in commenti e banner.
 - Licenza: GPL-3.0 (`LICENSE`). Il motore SnowStorm deriva da Polaris-Emulator (GPL-3.0); jBCrypt, incluso nei sorgenti, mantiene la propria licenza ISC.
+
+### Altri CMS
+
+- Nessuna tabella, rotta o impostazione di AtomCMS viene letta. Dal CMS il plugin richiede solo ciò che scrive nella tabella `users` di Arcturus: `auth_ticket` (accesso) e `password` (setup dell'hotel). Verificato solo su AtomCMS.
+- Accesso: il plugin non serve `/api/auth/*`; il CMS scrive `users.auth_ticket` e apre il client con `?sso=<ticket>`.
+- Setup dell'hotel: lo sblocca l'account del ticket (rank ≥ `olympus.ui.setup.min.rank`) reinserendo la password, verificata su un hash bcrypt (`$2a$`, `$2b$`, `$2x$`, `$2y$`). Un CMS con un altro formato di hash riceve `password_hash_unsupported`: usare il token di setup monouso stampato nel log dell'emulatore.
+- Riconoscimento del sito: l'header `Origin` della pagina che ospita il client dà `url.prefix`, `asset.url` e `gamedata.url`, e il suo host viene aggiunto a `websockets.whitelist`. Nulla da configurare per CMS.
+- Cartelle: «Cartella pubblica del sito sul server» è la radice pubblica del CMS installato, qualunque sia (vi viene creata `usercontent/`); «Cartella degli asset sul server» è la cartella pubblicata come `nitro-assets`.
+- Senza un web server per i file: `olympus.ui.dir` (build del client) e `olympus.ui.assets.dir` (`/nitro-assets/*`) li fanno servire al plugin. Il ticket di accesso arriva comunque da un CMS.
 
 ---
 
