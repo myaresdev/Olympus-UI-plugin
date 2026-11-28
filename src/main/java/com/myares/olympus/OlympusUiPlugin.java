@@ -120,6 +120,9 @@ import com.myares.olympus.hotelview.HotelViewLandingResetVotesEvent;
 import com.myares.olympus.hotelview.HotelViewLandingSaveEvent;
 import com.myares.olympus.hotelview.HotelViewLandingSaveSceneEvent;
 import com.myares.olympus.hotelview.HotelViewLandingVoteEvent;
+import com.myares.olympus.hotelview.ReceptionImages;
+import com.myares.olympus.hotelview.RequestReceptionImagesEvent;
+import com.myares.olympus.hotelview.UploadReceptionImageEvent;
 import com.myares.olympus.infostand.InfostandDecoration;
 import com.myares.olympus.infostand.SaveInfostandDecorationEvent;
 import com.myares.olympus.nickicons.DeletePrefixEvent;
@@ -643,6 +646,8 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, HotelViewLanding.LANDING_SAVE_SCENE, HotelViewLandingSaveSceneEvent.class);
             PacketOverrides.replaceHandler(packets, HotelViewLanding.LANDING_VOTE, HotelViewLandingVoteEvent.class);
             PacketOverrides.replaceHandler(packets, HotelViewLanding.LANDING_RESET_VOTES, HotelViewLandingResetVotesEvent.class);
+            PacketOverrides.replaceHandler(packets, ReceptionImages.REQUEST_LIST, RequestReceptionImagesEvent.class);
+            PacketOverrides.replaceHandler(packets, ReceptionImages.UPLOAD, UploadReceptionImageEvent.class);
             PacketOverrides.replaceHandler(packets, NickIcons.REQUEST_PREFIXES, RequestPrefixesEvent.class);
             PacketOverrides.replaceHandler(packets, NickIcons.REQUEST_NICK_ICONS, RequestNickIconsEvent.class);
             PacketOverrides.replaceHandler(packets, NickIcons.PURCHASE_NICK_ICON, PurchaseNickIconEvent.class);

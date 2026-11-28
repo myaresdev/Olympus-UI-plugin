@@ -1,5 +1,6 @@
 package com.myares.olympus.ui;
 
+import com.eu.habbo.Emulator;
 import com.myares.olympus.badges.BadgeAdmin;
 import com.myares.olympus.custombadges.CustomBadges;
 
@@ -10,7 +11,7 @@ import java.io.File;
  * saving a badge uploaded from the game needs the folder itself, and the emulator cannot work that
  * out from the URL. Every Nitro asset pack keeps the badges in the same place below it.
  */
-final class AssetsFolder {
+public final class AssetsFolder {
     static final String BADGES_PATH = "c_images/album1584";
     static final String BADGES_KEY = CustomBadges.CONFIG_DIR;
 
@@ -30,6 +31,16 @@ final class AssetsFolder {
             return FolderPaths.NOT_FOUND;
         }
         return BadgeAdmin.isUsableDirectory(badges(folder)) ? null : BADGES_UNUSABLE;
+    }
+
+    /** The assets folder of this hotel: the one the plugin serves, else the one its badge folder sits in; {@code null} when neither is set. */
+    public static String current() {
+        return current(Emulator.getConfig().getValue(UiSettings.ASSETS_DIR_KEY, UiSettings.DEFAULT_ASSETS_DIR), CustomBadges.directory());
+    }
+
+    static String current(String servedDir, String badgeDir) {
+        String served = servedDir == null ? "" : servedDir.trim();
+        return served.isEmpty() ? of(badgeDir) : FolderPaths.slashes(new File(served).getAbsolutePath());
     }
 
     /** The assets folder a badge folder belongs to, or {@code null} when it does not follow the stock layout. */
