@@ -4,6 +4,8 @@ Server side of [Olympus-UI](https://github.com/myaresdev/Olympus-UI) and [Olympu
 
 Lato server di [Olympus-UI](https://github.com/myaresdev/Olympus-UI) e [Olympus-renderer](https://github.com/myaresdev/Olympus-renderer). Tutto quello che il client aggiunge a Nitro — menzioni, Battle Pass, hotel view, Builders Tool, classifiche, telefono, Discord… — ha qui la sua parte server, in un unico jar da copiare in `plugins/`. Il sorgente dell'emulatore non viene modificato: funziona su un Arcturus 3.5.5 stock.
 
+Discord: [OION Labs](https://discord.gg/KfvrjXYbah) (support, install guide, announcements · supporto, guida d'installazione, annunci)
+
 ---
 
 ## 🇬🇧
