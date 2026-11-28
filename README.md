@@ -1,10 +1,16 @@
+<p align="center">
+  <a href="https://discord.gg/KfvrjXYbah"><img src="https://img.shields.io/badge/Discord-OION%20Labs-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord: OION Labs" height="56"></a>
+  <br>
+  <b><a href="https://discord.gg/KfvrjXYbah">discord.gg/KfvrjXYbah</a></b>
+  <br>
+  support, install guide, announcements · supporto, guida d'installazione, annunci
+</p>
+
 # Olympus UI by MyAres — plugin for Arcturus Morningstar 3.5.5
 
 Server side of [Olympus-UI](https://github.com/myaresdev/Olympus-UI) and [Olympus-renderer](https://github.com/myaresdev/Olympus-renderer). Everything the client adds on top of Nitro — mentions, Battle Pass, hotel view, Builders Tool, leaderboards, phone, Discord… — has its server half here, in a single jar dropped into `plugins/`. The emulator source is never patched: it runs on a stock Arcturus 3.5.5.
 
 Lato server di [Olympus-UI](https://github.com/myaresdev/Olympus-UI) e [Olympus-renderer](https://github.com/myaresdev/Olympus-renderer). Tutto quello che il client aggiunge a Nitro — menzioni, Battle Pass, hotel view, Builders Tool, classifiche, telefono, Discord… — ha qui la sua parte server, in un unico jar da copiare in `plugins/`. Il sorgente dell'emulatore non viene modificato: funziona su un Arcturus 3.5.5 stock.
-
-Discord: [OION Labs](https://discord.gg/KfvrjXYbah) (support, install guide, announcements · supporto, guida d'installazione, annunci)
 
 ---
 
