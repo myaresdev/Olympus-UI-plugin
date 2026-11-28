@@ -8,6 +8,13 @@ Lato server di [Olympus-UI](https://github.com/myaresdev/Olympus-UI) e [Olympus-
 
 ## 🇬🇧
 
+### Download
+
+- Prebuilt jar: [Releases](https://github.com/myaresdev/Olympus-UI-plugin/releases/latest) → `Olympus-UI-by-MyAres-<version>.jar`. Cloning and building the source is not required to use the plugin.
+- Install: with the emulator stopped, copy the jar into `plugins/` of Arcturus Morningstar 3.5.5 and remove `NitroWebsockets-*.jar` (the plugin opens the WebSocket itself). The `olympus_*` tables and columns are created at the first start.
+- Runtime: the emulator must run on Java 16 or later (the plugin calls Java 16 APIs); the stack runs it on JDK 21.
+- Each release is built with `mvn package` from the tag it is attached to; the SHA-256 of the jar is in the release notes. Licence GPL-3.0: the source of a release is this repository at that tag.
+
 ### Stock handler overrides
 
 Arcturus exposes no hook on outgoing packets. Stock handlers that need fixing are replaced through `PacketOverrides.replaceHandler` (reflection on the private `PacketManager.incoming` field), with no changes to the emulator source.
@@ -123,6 +130,13 @@ JUnit on pure components: Origin whitelist, chat masking, room queue state, mark
 ---
 
 ## 🇮🇹
+
+### Download
+
+- Jar già compilato: [Releases](https://github.com/myaresdev/Olympus-UI-plugin/releases/latest) → `Olympus-UI-by-MyAres-<versione>.jar`. Per usare il plugin non serve clonare né compilare i sorgenti.
+- Installazione: a emulatore fermo, copiare il jar in `plugins/` di Arcturus Morningstar 3.5.5 e rimuovere `NitroWebsockets-*.jar` (il WebSocket lo apre il plugin). Tabelle e colonne `olympus_*` vengono create al primo avvio.
+- Runtime: l'emulatore deve girare su Java 16 o successivo (il plugin usa API Java 16); lo stack lo esegue su JDK 21.
+- Ogni release è compilata con `mvn package` dal tag a cui è associata; lo SHA-256 del jar è nelle note della release. Licenza GPL-3.0: i sorgenti di una release sono questo repository a quel tag.
 
 ### Override di handler stock
 
