@@ -109,6 +109,7 @@ JUnit on pure components: Origin whitelist, chat masking, room queue state, mark
 - Build: `stack\plugin-build.ps1` compiles with Maven against `arcturus/target/Habbo-3.5.5-jar-with-dependencies.jar` (Java 8 target), runs the tests and copies the jar to `arcturus/plugins/`. On a stock Arcturus: copy `Olympus-UI-by-MyAres-*.jar` into `plugins/`.
 - Do not replace the jar while the emulator is running: the JVM loads classes lazily and a hot-swapped jar causes `ZipException` / `NoClassDefFoundError` in the first handlers not yet loaded. The build script parks the jar in `stack/builds/` when it detects a running emulator.
 - `plugin.json`: `name` "Olympus UI" without `author` (`:plugins` prints `name + " By " + author`). Centralised `DisconnectReasons`. Octane → Olympus-UI rebrand in comments and banner.
+- Licence: GPL-3.0 (`LICENSE`). The SnowStorm engine derives from Polaris-Emulator (GPL-3.0); the vendored jBCrypt keeps its ISC licence.
 
 ---
 
@@ -215,6 +216,7 @@ JUnit sulle componenti pure: whitelist Origin, mascheramento chat, stato coda st
 - Build: `stack\plugin-build.ps1` compila con Maven contro `arcturus/target/Habbo-3.5.5-jar-with-dependencies.jar` (target Java 8), esegue i test e copia il jar in `arcturus/plugins/`. Su un Arcturus stock: copiare `Olympus-UI-by-MyAres-*.jar` in `plugins/`.
 - Non sostituire il jar con l'emulatore in esecuzione: la JVM carica le classi in modo lazy e un jar sostituito a caldo causa `ZipException` / `NoClassDefFoundError` nei primi handler non ancora caricati. Lo script di build parcheggia il jar in `stack/builds/` se rileva l'emulatore attivo.
 - `plugin.json`: `name` «Olympus UI» senza `author` (`:plugins` stampa `name + " By " + author`). `DisconnectReasons` centralizzato. Rebrand Octane → Olympus-UI in commenti e banner.
+- Licenza: GPL-3.0 (`LICENSE`). Il motore SnowStorm deriva da Polaris-Emulator (GPL-3.0); jBCrypt, incluso nei sorgenti, mantiene la propria licenza ISC.
 
 ---
 
