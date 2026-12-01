@@ -23,7 +23,11 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
@@ -41,6 +45,7 @@ public class UiHttpHandlerTest {
     private UiHttpHandler handler;
     private UiSettings settings;
     private final Map<String, String> stored = new HashMap<>();
+    private final List<String> allowedHosts = new ArrayList<>();
     private boolean databaseDown;
     /* Stands in for emulator_settings: a stored value reaches the running server the way a config reload does. */
     private final SetupSettings emulatorSettings = new SetupSettings() {
@@ -85,7 +90,7 @@ public class UiHttpHandlerTest {
 
         settings = new UiSettings(true, "0.0.0.0", 8088, uiDir, assets, new File(uiDir, "configuration"), "", 2096, "", camera, null, null);
         SetupStore store = new SetupStore(settings.configurationDir);
-        SetupApi api = new SetupApi(store, new SetupAuthorization(TOKEN), settings, false, host -> { }, emulatorSettings);
+        SetupApi api = new SetupApi(store, new SetupAuthorization(TOKEN), settings, false, allowedHosts::add, emulatorSettings);
         handler = new UiHttpHandler(api, settings);
     }
 
@@ -316,6 +321,24 @@ public class UiHttpHandlerTest {
         JsonObject state = JsonParser.parseString(body(get("/api/setup/state"))).getAsJsonObject();
         assertEquals("https://play.hotel.test", state.getAsJsonObject("proxy").get("public.url").getAsString());
         assertEquals("https://play.hotel.test", state.getAsJsonObject("discovered").get("base.url").getAsString());
+    }
+
+    @Test
+    public void thePageHostIsWhitelistedAsSoonAsTheSetupUnlocks() {
+        String origin = HttpHeaderNames.ORIGIN.toString();
+
+        request(HttpMethod.GET, "/api/setup/state", "", null, origin, "https://play.hotel.test");
+        request(HttpMethod.GET, "/api/setup/state", "", "wrong", origin, "https://play.hotel.test");
+        assertTrue(allowedHosts.isEmpty());
+
+        request(HttpMethod.GET, "/api/setup/state", "", TOKEN, origin, "https://play.hotel.test");
+        assertEquals(Collections.singletonList("play.hotel.test"), allowedHosts);
+
+        request(HttpMethod.GET, "/api/setup/state", "", TOKEN, origin, "https://not a host");
+        assertEquals(Collections.singletonList("play.hotel.test"), allowedHosts);
+
+        assertEquals(200, status(post("/api/setup", "{}", TOKEN)));
+        assertEquals(Arrays.asList("play.hotel.test", "hotel.test"), allowedHosts);
     }
 
     @Test

@@ -141,8 +141,23 @@ final class SetupApi {
         return HttpResponses.error(HttpResponseStatus.FORBIDDEN, "setup_token_required");
     }
 
+    /*
+     * The game socket only answers pages on a whitelisted host. The page that unlocked the setup gets in
+     * right away, so the connection test of the wizard runs against the whitelist the hotel will have.
+     */
+    private void allowPageHost(FullHttpRequest request) {
+        String origin = siteOrigin(request);
+        String host = origin.isEmpty() ? RequestOrigin.of(request.headers(), tls, settings.port).host : OriginWhitelist.hostOf(origin);
+        if (host != null) {
+            onHostConfigured.accept(host);
+        }
+    }
+
     private FullHttpResponse state(FullHttpRequest request, SocketAddress remote) {
         UiSettings current = settings;
+        if (authorized(request, remote)) {
+            allowPageHost(request);
+        }
         JsonObject body = new JsonObject();
         body.addProperty("completed", store.isCompleted());
         body.addProperty("writable", store.isWritable());
@@ -262,6 +277,7 @@ final class SetupApi {
 
         passwordFailures.remove(ip);
         LOGGER.info("Olympus UI -> setup unlocked by {} (rank {}) from {}", account.username, account.rank, ip);
+        allowPageHost(request);
         JsonObject response = new JsonObject();
         response.addProperty("ok", true);
         response.addProperty("token", authorization.issueSession(now));
@@ -381,8 +397,7 @@ final class SetupApi {
             return HttpResponses.error(HttpResponseStatus.INTERNAL_SERVER_ERROR, "write_failed");
         }
 
-        String origin = siteOrigin(request);
-        onHostConfigured.accept(origin.isEmpty() ? RequestOrigin.of(request.headers(), tls, settings.port).host : OriginWhitelist.hostOf(origin));
+        allowPageHost(request);
         LOGGER.info("Olympus UI -> setup saved into {}", store.directory());
         return HttpResponses.ok("ok", true);
     }
