@@ -49,7 +49,7 @@ Replaces `NitroWebsockets-3.2.jar`.
 
 ### Starter kit (UI HTTP server)
 
-Package `com.myares.olympus.ui`. Everything stays where it belongs: the client (Olympus UI) and the Nitro assets live on the CMS web server, the emulator only exposes the setup API and the two client config files. The UI reads them from here (`client-mode.json` → `plainConfigBaseUrl: http://<emulator>:8088/configuration/`) and shows the wizard at the CMS URL until the setup is done.
+Package `com.myares.olympus.ui`. Everything stays where it belongs: the client (Olympus UI) and the Nitro assets live on the CMS web server, the emulator only exposes the setup API and the two client config files. The UI reads them from here (`client-mode.json` → `emulatorConfigBaseUrl: http://<emulator>:8088/configuration/`) and shows the wizard at the CMS URL until the setup is done.
 
 - `UiHttpServer`: Netty on `olympus.ui.host:olympus.ui.port` (default `0.0.0.0:8088`; **not** 3000, the stock `game.port` TCP listener), same event loops as the websocket, own bootstrap, disk reads on a dedicated 4-thread pool. Starts when `olympus.ui.enabled` (default `1`). TLS from the same `ssl/cert.pem` + `ssl/privkey.pem` as the websocket.
 - Routes: `/configuration/renderer-config.json` and `/configuration/ui-config.json` → `SetupStore`, CORS for any origin (the page lives on the CMS); `/api/setup/*`; `/` → plain-text notice. Optional, only when the keys are set: `olympus.ui.dir` → also serves the UI build (SPA fallback), `olympus.ui.assets.dir` → `/nitro-assets/*` (expects `bundled/` and `gamedata/`); `/usercontent/camera/*`, `/usercontent/camera/thumbnail/*`, `/usercontent/voice/*` → the `imager.location.output.*` folders where the plugin stores photos and voice messages; `/configuration/renderer-config.json` and `/configuration/ui-config.json` → `SetupStore`.
@@ -57,6 +57,38 @@ Package `com.myares.olympus.ui`. Everything stays where it belongs: the client (
 - API: `GET /api/setup/state` (state, discovered values, emulator version, assets present, writable folder; `site` = the website folder user content is stored in, `proxy` = the IP header in use, the proxy headers found on this request and `olympus.ui.public.url`); `POST /api/setup` with `{ "renderer": {…}, "ui": {…}, "assets": { "dir": "…" }, "site": { "dir": "…" }, "proxy": { "ip.header": "…", "public.url": "…" } }` (per-key overrides on the template, atomic write, adds the page host to `websockets.whitelist` and persists it; `assets.dir` is the assets folder on the emulator's machine: `AssetsFolder` checks it and stores `<dir>/c_images/album1584` in `olympus.badges.custom.dir`; `site.dir` is the website's public folder on the emulator's machine: `SiteFolder` creates `usercontent/camera/thumbnail`, `usercontent/voice` and `usercontent/badgeparts/generated` in it and stores `imager.location.output.camera / thumbnail / voice`, `imager.location.badgeparts`, `imager.location.output.badges`, `camera.url` (`<site>/usercontent/camera/`) and `voice.url` (`<emulator>/usercontent/voice/`); `proxy["ip.header"]` → `ws.nitro.ip.header`, empty for a direct connection; `proxy["public.url"]` → `olympus.ui.public.url`. Every answer is checked before anything is stored: a refused one answers 400 with `folder_not_found`, `badge_folder_unusable`, `usercontent_unwritable`, `invalid_ip_header` or `invalid_public_url` and nothing is written); `POST /api/setup/reset`; `GET /api/setup/probe?url=` (server-side HEAD, avoids CORS false negatives); `GET /api/setup/assets-folder?dir=` (same check as the save, `{ dir, ok, error }` with `folder_not_found` or `badge_folder_unusable`); `GET /api/setup/site-folder?dir=` (same, with `folder_not_found` or `usercontent_unwritable`). Writes go through `SetupAuthorization` (loopback included): `X-Olympus-Setup-Token` header carrying a session token obtained from `POST /api/setup/auth` `{ "sso", "password" }` (the account behind `users.auth_ticket = sso` needs `rank >= olympus.ui.setup.min.rank`, default 7, and confirms its own password; bcrypt `$2y$`/`$2a$`/`$2b$` hashes checked with jBCrypt vendored under `com.myares.olympus.vendor.jbcrypt`, ISC licence; 5 failures per IP → 2-minute lock; session lives 30 minutes), **or** the token printed in the log at start-up. `GET /api/setup/state?sso=` returns in `auth` who the account is and whether the rank is enough, so the page asks the right person for the password.
 - A fresh setup enables the game center (`game.center.enabled: true` in the `ui-config.json` template): SnowStorm ships with the plugin. When the configuration file cannot be written, `SetupApi.save` puts the previous settings back, so memory and disk never disagree.
 - JUnit tests: `StaticFiles` (traversal, MIME, index), `DiscoveredDefaults`, `ConfigTemplates`, `SetupStore`, `SetupAuthorization`.
+
+### VPS
+
+- Ports: `olympus.ui.port` (default `8088`: setup API and the two client config files) and `ws.nitro.port` (default `2096`: game socket), both bound at emulator start-up; the players' browsers must reach both.
+- Client: `client-mode.json` → `emulatorConfigBaseUrl` = public address of the emulator + `/configuration/` (`https://hotel.example:8443/configuration/`, or `https://hotel.example/emu/configuration/` behind the proxy below). The wizard calls `/api/setup/*` on the same address.
+- Site on `https`: a browser blocks `http://` and `ws://` from an `https` page (mixed content), so both ports need TLS. Either `ssl/cert.pem` + `ssl/privkey.pem` next to the emulator (both listeners switch to `https` / `wss`; the files are read at start-up only: restart after a certificate renewal) or a reverse proxy that terminates TLS.
+- Cloudflare with the proxy on forwards only these ports. HTTP: `80`, `8080`, `8880`, `2052`, `2082`, `2086`, `2095`. HTTPS: `443`, `2053`, `2083`, `2087`, `2096`, `8443`. `2096` passes, `8088` does not: set `olympus.ui.port` to a port of the list (`8443`) or route both listeners through nginx on `443`. Player address: `CF-Connecting-IP` (setup, emulator step → `ws.nitro.ip.header`).
+- nginx on `443` in front of both listeners:
+
+  ```nginx
+  location /emu/ {
+      proxy_pass http://127.0.0.1:8088/;
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+  }
+
+  location /ws {
+      proxy_pass http://127.0.0.1:2096;
+      proxy_http_version 1.1;
+      proxy_set_header Upgrade $http_upgrade;
+      proxy_set_header Connection "upgrade";
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_read_timeout 3600s;
+  }
+  ```
+
+  `emulatorConfigBaseUrl` = `https://hotel.example/emu/configuration/`; socket = `wss://hotel.example/ws` (the handshake accepts any path), typed in the emulator step, where the proposal ends in `:2096`; player address: `X-Real-IP`.
+- Proxy that forwards no `X-Forwarded-*` header: the emulator sees `127.0.0.1`. The page sends the address the browser reached (stored in `olympus.ui.public.url`) and the socket is proposed on that host instead of `ws://127.0.0.1:2096`.
+- Connection test of the wizard: the host of the page enters `websockets.whitelist` when the setup is unlocked (password or token), not only on save. Until then the default whitelist (`localhost`) refuses the handshake from any other host.
+- Wrong socket already saved (the client stops at «The client cannot reach the emulator»): delete `renderer-config.json` and `ui-config.json` in `plugins/olympus-ui/` (their presence is checked on every request, no restart) and reload the client, or `POST /api/setup/reset` with `X-Olympus-Setup-Token`. The start-up token is logged only while the setup is pending.
 
 ### Caching
 
@@ -172,7 +204,7 @@ Sostituisce `NitroWebsockets-3.2.jar`.
 
 ### Starter kit (API di setup e configurazione del client)
 
-Package `com.myares.olympus.ui`. Ogni cosa resta a casa propria: il client (Olympus UI) e gli asset Nitro stanno sul web server del CMS, l'emulatore espone solo l'API di setup e i due file di configurazione del client. La UI li legge da qui (`client-mode.json` → `plainConfigBaseUrl: http://<emulatore>:8088/configuration/`), e finché il setup non è fatto mostra il wizard all'URL del CMS.
+Package `com.myares.olympus.ui`. Ogni cosa resta a casa propria: il client (Olympus UI) e gli asset Nitro stanno sul web server del CMS, l'emulatore espone solo l'API di setup e i due file di configurazione del client. La UI li legge da qui (`client-mode.json` → `emulatorConfigBaseUrl: http://<emulatore>:8088/configuration/`), e finché il setup non è fatto mostra il wizard all'URL del CMS.
 
 - `UiHttpServer`: Netty su `olympus.ui.host:olympus.ui.port` (default `0.0.0.0:8088`; **non** 3000, che è il listener TCP stock `game.port`), stessi event loop del websocket, bootstrap proprio, letture da disco su un pool dedicato di 4 thread. Parte se `olympus.ui.enabled` (default `1`). TLS con gli stessi `ssl/cert.pem` + `ssl/privkey.pem` del websocket.
 - Rotte: `/configuration/renderer-config.json` e `/configuration/ui-config.json` → `SetupStore`, con CORS per qualunque origine (la pagina sta sul CMS); `/api/setup/*`; `/` → avviso testuale. Opzionali, solo se le chiavi sono impostate: `olympus.ui.dir` → serve anche la build della UI (fallback SPA), `olympus.ui.assets.dir` → `/nitro-assets/*` (attesi `bundled/` e `gamedata/`); `/usercontent/camera/*`, `/usercontent/camera/thumbnail/*`, `/usercontent/voice/*` → le cartelle `imager.location.output.*` dove il plugin salva foto e vocali.
@@ -180,6 +212,38 @@ Package `com.myares.olympus.ui`. Ogni cosa resta a casa propria: il client (Olym
 - API: `GET /api/setup/state` (stato, valori scoperti, versione emulatore, assets presenti, cartella scrivibile; `site` = cartella del sito in cui finiscono i contenuti degli utenti, `proxy` = header IP in uso, header di proxy presenti nella richiesta e `olympus.ui.public.url`); `POST /api/setup` con `{ "renderer": {…}, "ui": {…}, "assets": { "dir": "…" }, "site": { "dir": "…" }, "proxy": { "ip.header": "…", "public.url": "…" } }` (override per chiave sul template, scrittura atomica, aggiunge l'host della pagina alla `websockets.whitelist` e la persiste; `assets.dir` è la cartella degli asset sulla macchina dell'emulatore: `AssetsFolder` la verifica e scrive `<dir>/c_images/album1584` in `olympus.badges.custom.dir`; `site.dir` è la cartella pubblica del sito sulla macchina dell'emulatore: `SiteFolder` vi crea `usercontent/camera/thumbnail`, `usercontent/voice` e `usercontent/badgeparts/generated` e scrive `imager.location.output.camera / thumbnail / voice`, `imager.location.badgeparts`, `imager.location.output.badges`, `camera.url` (`<sito>/usercontent/camera/`) e `voice.url` (`<emulatore>/usercontent/voice/`); `proxy["ip.header"]` → `ws.nitro.ip.header`, vuoto per la connessione diretta; `proxy["public.url"]` → `olympus.ui.public.url`. Ogni risposta viene verificata prima di scrivere: una rifiutata risponde 400 con `folder_not_found`, `badge_folder_unusable`, `usercontent_unwritable`, `invalid_ip_header` o `invalid_public_url` e non viene scritto nulla); `POST /api/setup/reset`; `GET /api/setup/probe?url=` (HEAD lato server, evita i falsi negativi CORS); `GET /api/setup/assets-folder?dir=` (stessa verifica del salvataggio, `{ dir, ok, error }` con `folder_not_found` o `badge_folder_unusable`); `GET /api/setup/site-folder?dir=` (idem, con `folder_not_found` o `usercontent_unwritable`). Le scritture passano da `SetupAuthorization` (anche da loopback): header `X-Olympus-Setup-Token` con un token di sessione ottenuto da `POST /api/setup/auth` `{ "sso", "password" }` (l'account dietro `users.auth_ticket = sso` deve avere `rank >= olympus.ui.setup.min.rank`, default 7, e confermare la propria password; hash bcrypt `$2y$`/`$2a$`/`$2b$` verificati con jBCrypt vendorizzato in `com.myares.olympus.vendor.jbcrypt`, licenza ISC; 5 errori per IP → blocco di 2 minuti; sessione valida 30 minuti), **oppure** il token stampato nel log all'avvio. `GET /api/setup/state?sso=` restituisce in `auth` chi è l'account e se il rank basta, così la pagina chiede la password alla persona giusta.
 - Un setup nuovo attiva il game center (`game.center.enabled: true` nel template di `ui-config.json`): SnowStorm è incluso nel plugin. Se il file di configurazione non può essere scritto, `SetupApi.save` ripristina le impostazioni precedenti, così memoria e disco non divergono.
 - Test JUnit: `StaticFiles` (traversal, MIME, index), `DiscoveredDefaults`, `ConfigTemplates`, `SetupStore`, `SetupAuthorization`.
+
+### VPS
+
+- Porte: `olympus.ui.port` (default `8088`: API di setup e i due file di configurazione del client) e `ws.nitro.port` (default `2096`: socket di gioco), aperte entrambe all'avvio dell'emulatore; il browser dei giocatori deve raggiungerle tutte e due.
+- Client: `client-mode.json` → `emulatorConfigBaseUrl` = indirizzo pubblico dell'emulatore + `/configuration/` (`https://hotel.example:8443/configuration/`, oppure `https://hotel.example/emu/configuration/` dietro il proxy descritto sotto). Il wizard chiama `/api/setup/*` allo stesso indirizzo.
+- Sito in `https`: da una pagina `https` il browser blocca `http://` e `ws://` (contenuto misto), quindi serve TLS su entrambe le porte. `ssl/cert.pem` + `ssl/privkey.pem` accanto all'emulatore (le due porte passano a `https` / `wss`; i file vengono letti solo all'avvio: riavviare dopo il rinnovo del certificato) oppure un reverse proxy che termina il TLS.
+- Cloudflare con proxy attivo inoltra solo queste porte. HTTP: `80`, `8080`, `8880`, `2052`, `2082`, `2086`, `2095`. HTTPS: `443`, `2053`, `2083`, `2087`, `2096`, `8443`. La `2096` passa, la `8088` no: impostare `olympus.ui.port` su una porta dell'elenco (`8443`) o far passare entrambe le porte da nginx sulla `443`. Indirizzo dei giocatori: `CF-Connecting-IP` (setup, passo emulatore → `ws.nitro.ip.header`).
+- nginx sulla `443` davanti a entrambe le porte:
+
+  ```nginx
+  location /emu/ {
+      proxy_pass http://127.0.0.1:8088/;
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+  }
+
+  location /ws {
+      proxy_pass http://127.0.0.1:2096;
+      proxy_http_version 1.1;
+      proxy_set_header Upgrade $http_upgrade;
+      proxy_set_header Connection "upgrade";
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_read_timeout 3600s;
+  }
+  ```
+
+  `emulatorConfigBaseUrl` = `https://hotel.example/emu/configuration/`; socket = `wss://hotel.example/ws` (l'handshake accetta qualsiasi percorso), da scrivere nel passo emulatore, dove la proposta termina con `:2096`; indirizzo dei giocatori: `X-Real-IP`.
+- Proxy che non inoltra gli header `X-Forwarded-*`: l'emulatore vede `127.0.0.1`. La pagina invia l'indirizzo raggiunto dal browser (scritto in `olympus.ui.public.url`) e il socket viene proposto su quell'host anziché su `ws://127.0.0.1:2096`.
+- Prova di connessione del wizard: l'host della pagina entra in `websockets.whitelist` allo sblocco del setup (password o token), non solo al salvataggio. Prima di allora la whitelist di default (`localhost`) rifiuta l'handshake da ogni altro host.
+- Socket sbagliato già salvato (il client si ferma su «Il client non raggiunge l'emulatore»): cancellare `renderer-config.json` e `ui-config.json` in `plugins/olympus-ui/` (la loro presenza viene verificata a ogni richiesta, senza riavvio) e ricaricare il client, oppure `POST /api/setup/reset` con `X-Olympus-Setup-Token`. Il token di avvio compare nel log solo finché il setup è da fare.
 
 ### Cache
 
