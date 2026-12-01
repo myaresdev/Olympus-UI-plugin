@@ -4,7 +4,7 @@
 
     <groupId>com.myares</groupId>
     <artifactId>olympus-ui-by-myares</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <packaging>jar</packaging>
     <name>Olympus UI by MyAres</name>
     <description>Arcturus Morningstar plugin with the server side of the Olympus UI client extras (friend rooms packet, badge slots, offline looks).</description>
