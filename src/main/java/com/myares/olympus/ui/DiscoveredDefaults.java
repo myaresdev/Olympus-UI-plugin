@@ -2,6 +2,8 @@ package com.myares.olympus.ui;
 
 import com.google.gson.JsonObject;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -39,11 +41,27 @@ final class DiscoveredDefaults {
         String base = publicUrl == null || publicUrl.trim().isEmpty() ? origin.baseUrl() : stripTrailingSlash(publicUrl.trim());
         String site = siteUrl == null || siteUrl.trim().isEmpty() ? base : stripTrailingSlash(siteUrl.trim());
         String assets = servesAssets ? base : site;
-        String socket = origin.socketUrl(wsTls, wsPort);
+        String socket = socketOrigin(origin, publicUrl).socketUrl(wsTls, wsPort);
         String camera = cameraUrl == null || cameraUrl.trim().isEmpty()
                 ? base + USERCONTENT_PATH + "/camera"
                 : stripTrailingSlash(cameraUrl.trim());
         return new DiscoveredDefaults(base, site, assets, socket, camera);
+    }
+
+    /* A socket on the local address only opens on the emulator's machine: behind a proxy that forwards no host it hangs off the public address. */
+    private static RequestOrigin socketOrigin(RequestOrigin origin, String publicUrl) {
+        if (!origin.loopback() || publicUrl == null || publicUrl.trim().isEmpty()) {
+            return origin;
+        }
+        try {
+            URI uri = new URI(publicUrl.trim());
+            if (uri.getScheme() == null || uri.getHost() == null) {
+                return origin;
+            }
+            return new RequestOrigin(uri.getScheme().toLowerCase(), hostOf(uri.getHost(), origin.host), -1);
+        } catch (URISyntaxException e) {
+            return origin;
+        }
     }
 
     String baseUrl() {

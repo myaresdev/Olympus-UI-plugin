@@ -56,6 +56,11 @@ final class RequestOrigin {
         return "https".equals(scheme);
     }
 
+    /** True when this server only saw its own local address, as behind a proxy that forwards no host. */
+    boolean loopback() {
+        return host.equalsIgnoreCase("localhost") || host.equals("127.0.0.1") || host.equals("::1");
+    }
+
     /** {@code scheme://host[:port]} without trailing slash. */
     String baseUrl() {
         return scheme + "://" + bracketed(host) + (port < 0 ? "" : ":" + port);

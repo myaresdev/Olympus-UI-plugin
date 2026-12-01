@@ -41,6 +41,22 @@ public class DiscoveredDefaultsTest {
     }
 
     @Test
+    public void theSocketFollowsThePublicUrlWhenTheProxyForwardsNoHost() {
+        RequestOrigin hidden = RequestOrigin.of("127.0.0.1:8088", null, null, null, false, 8088);
+
+        assertEquals("wss://hotel.example:2096", socketUrl(hidden, "https://hotel.example/emu"));
+        assertEquals("ws://203.0.113.9:2096", socketUrl(hidden, "http://203.0.113.9:8088/"));
+        assertEquals("ws://[2001:db8::1]:2096", socketUrl(hidden, "http://[2001:db8::1]:8088"));
+        assertEquals("ws://127.0.0.1:2096", socketUrl(hidden, ""));
+        assertEquals("ws://127.0.0.1:2096", socketUrl(hidden, "https://not a host"));
+        assertEquals("ws://192.168.1.20:2096", socketUrl(RequestOrigin.of("192.168.1.20:8088", null, null, null, false, 8088), "https://hotel.example/emu"));
+    }
+
+    private static String socketUrl(RequestOrigin origin, String publicUrl) {
+        return DiscoveredDefaults.from(origin, publicUrl, false, 2096, "", "", false).rendererValues().get("socket.url");
+    }
+
+    @Test
     public void hostHeaderParsingCoversPortsIpv6AndGarbage() {
         assertEquals("localhost", DiscoveredDefaults.hostOf("localhost:8088", "x"));
         assertEquals("localhost", DiscoveredDefaults.hostOf(" localhost ", "x"));
