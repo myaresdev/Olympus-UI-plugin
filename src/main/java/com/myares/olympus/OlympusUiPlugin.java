@@ -149,6 +149,9 @@ import com.myares.olympus.mentions.MentionManager;
 import com.myares.olympus.mentions.RequestMentionsEvent;
 import com.myares.olympus.navigator.OfficialRooms;
 import com.myares.olympus.navigator.RequestOfficialRoomsEvent;
+import com.myares.olympus.pluginui.PluginUi;
+import com.myares.olympus.pluginui.PluginUiRequestEvent;
+import com.myares.olympus.pluginui.PluginUiSendEvent;
 import com.myares.olympus.profile.BlockUserEvent;
 import com.myares.olympus.profile.GetBlockedUsersEvent;
 import com.myares.olympus.profile.RequestMeMenuSettingsEvent;
@@ -600,6 +603,8 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, WalkTileManager.BUILDERS_TOOL_ROOM_WALK_TILE, BuildersToolRoomWalkTileEvent.class);
             PacketOverrides.replaceHandler(packets, RareValuesCatalog.REQUEST_RARE_VALUES, RequestRareValuesEvent.class);
             PacketOverrides.replaceHandler(packets, EmuStats.REQUEST, EmuStatsRequestEvent.class);
+            PacketOverrides.replaceHandler(packets, PluginUi.REQUEST, PluginUiRequestEvent.class);
+            PacketOverrides.replaceHandler(packets, PluginUi.SEND, PluginUiSendEvent.class);
             PacketOverrides.replaceHandler(packets, WiredAccess.WIRED_ROOM_SETTINGS_REQUEST, WiredRoomSettingsRequestEvent.class);
             PacketOverrides.replaceHandler(packets, WiredAccess.WIRED_ROOM_SETTINGS_SAVE, WiredRoomSettingsSaveEvent.class);
             PacketOverrides.replaceHandler(packets, WiredMonitor.WIRED_MONITOR_REQUEST, WiredMonitorRequestEvent.class);
