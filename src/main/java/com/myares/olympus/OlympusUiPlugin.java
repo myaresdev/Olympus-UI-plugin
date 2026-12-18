@@ -104,6 +104,12 @@ import com.myares.olympus.discord.DiscordStatusRequestEvent;
 import com.myares.olympus.discord.DiscordUnlinkEvent;
 import com.myares.olympus.emustats.EmuStats;
 import com.myares.olympus.emustats.EmuStatsRequestEvent;
+import com.myares.olympus.events.AskForEventEvent;
+import com.myares.olympus.events.DeleteScheduledEventEvent;
+import com.myares.olympus.events.EventsSchedule;
+import com.myares.olympus.events.RequestEventsScheduleEvent;
+import com.myares.olympus.events.RequestUpcomingEventsEvent;
+import com.myares.olympus.events.SaveScheduledEventEvent;
 import com.myares.olympus.footprint.FootprintHook;
 import com.myares.olympus.snowwar.SnowWarManager;
 import com.myares.olympus.snowwar.SnowWarPackets;
@@ -494,6 +500,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             BattlePassManager.get().onLogin(event.habbo);
             sendAvailableCommands(event.habbo);
             Credits.challenge(event.habbo);
+            EventsSchedule.sendUpcoming(event.habbo);
         }
     }
 
@@ -615,6 +622,11 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, DiscordLinks.DISCORD_UNLINK, DiscordUnlinkEvent.class);
             PacketOverrides.replaceHandler(packets, DiscordLinks.DISCORD_STATUS_REQUEST, DiscordStatusRequestEvent.class);
             PacketOverrides.replaceHandler(packets, RequestUserProfileEvent.HEADER, RequestUserProfileEvent.class);
+            PacketOverrides.replaceHandler(packets, EventsSchedule.REQUEST, RequestEventsScheduleEvent.class);
+            PacketOverrides.replaceHandler(packets, EventsSchedule.SAVE, SaveScheduledEventEvent.class);
+            PacketOverrides.replaceHandler(packets, EventsSchedule.DELETE, DeleteScheduledEventEvent.class);
+            PacketOverrides.replaceHandler(packets, EventsSchedule.ASK, AskForEventEvent.class);
+            PacketOverrides.replaceHandler(packets, EventsSchedule.REQUEST_UPCOMING, RequestUpcomingEventsEvent.class);
             PacketOverrides.replaceHandler(packets, RequestMeMenuSettingsEvent.HEADER, RequestMeMenuSettingsEvent.class);
             PacketOverrides.replaceHandler(packets, SaveGamePrivacySettingsEvent.HEADER, SaveGamePrivacySettingsEvent.class);
             PacketOverrides.replaceHandler(packets, UserBlocks.GET_BLOCKED_USERS, GetBlockedUsersEvent.class);

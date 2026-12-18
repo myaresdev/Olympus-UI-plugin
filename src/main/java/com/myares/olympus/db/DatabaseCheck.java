@@ -6,6 +6,7 @@ import com.myares.olympus.battlepass.BattlePassManager;
 import com.myares.olympus.battlepass.BattlePassMigration;
 import com.myares.olympus.custombadges.CustomBadges;
 import com.myares.olympus.discord.DiscordLinks;
+import com.myares.olympus.events.EventsSchedule;
 import com.myares.olympus.gram.Gram;
 import com.myares.olympus.messenger.OlympusMessenger;
 import com.myares.olympus.hotelview.HotelViewLanding;
@@ -160,6 +161,9 @@ public final class DatabaseCheck {
                 .tables(NickIcons.CATALOG_TABLE, NickIcons.OWNED_TABLE, NickIcons.ORDER_TABLE));
         list.add(new Feature("prefixes", Prefixes::migrate).tables(Prefixes.CATALOG_TABLE, Prefixes.OWNED_TABLE));
         list.add(new Feature("infostand decoration", InfostandDecoration::migrate).tables(InfostandDecoration.TABLE));
+        list.add(new Feature("events calendar", EventsSchedule::migrate)
+                .tables(EventsSchedule.TABLE, EventsSchedule.REQUESTS_TABLE)
+                .column(PERMISSIONS_TABLE, EventsSchedule.PERMISSION));
         list.add(new Feature("custom badges", CustomBadges::migrate).tables(CustomBadges.TABLE));
         list.add(new Feature("badge manager", BadgeAdmin::migrate)
                 .tables(BadgeAdmin.TABLE)
