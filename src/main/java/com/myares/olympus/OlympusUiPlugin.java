@@ -145,6 +145,8 @@ import com.myares.olympus.nickicons.SetActivePrefixEvent;
 import com.myares.olympus.nickicons.SetDisplayOrderEvent;
 import com.myares.olympus.hotlooks.GetHotLooksEvent;
 import com.myares.olympus.hotlooks.HotLooks;
+import com.myares.olympus.inventory.FurniDelivery;
+import com.myares.olympus.inventory.GiveFurni;
 import com.myares.olympus.inventory.RequestInventoryItemsDeleteEvent;
 import com.myares.olympus.marketplace.CancelAllOffersEvent;
 import com.myares.olympus.marketplace.ClearOwnHistoryEvent;
@@ -514,6 +516,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             sendAvailableCommands(event.habbo);
             Credits.challenge(event.habbo);
             EventsSchedule.sendUpcoming(event.habbo);
+            FurniDelivery.onLogin(event.habbo);
         }
     }
 
@@ -564,6 +567,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         DatabaseCheck.run();
         BattlePassManager.get().trackOnlineUsers();
         installPacketHandlers();
+        Emulator.getRconServer().addRCONMessage(FurniDelivery.RCON_KEY, GiveFurni.class);
         FootprintHook.installInLoadedRooms();
         startWebSocket();
         startUiServer();

@@ -12,6 +12,7 @@ import com.myares.olympus.messenger.OlympusMessenger;
 import com.myares.olympus.hotelview.HotelViewLanding;
 import com.myares.olympus.hotlooks.HotLooks;
 import com.myares.olympus.infostand.InfostandDecoration;
+import com.myares.olympus.inventory.FurniDelivery;
 import com.myares.olympus.look.LookColumnMigration;
 import com.myares.olympus.mentions.MentionManager;
 import com.myares.olympus.mentions.MentionPermissionMigration;
@@ -171,6 +172,7 @@ public final class DatabaseCheck {
         list.add(new Feature("snowstorm", SnowWarMigration::run)
                 .tables(SnowWarMigration.TABLES)
                 .columns(PERMISSIONS_TABLE, SnowWarMigration.PERMISSIONS));
+        list.add(new Feature("furni delivery", FurniDelivery::migrate).tables(FurniDelivery.TABLE));
         list.add(new Feature("tunable settings", TunableDefaults::register));
 
         return list;
