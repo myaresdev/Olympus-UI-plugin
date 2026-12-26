@@ -10,7 +10,6 @@ import com.eu.habbo.habbohotel.users.HabboItem;
 import com.eu.habbo.messages.ServerMessage;
 import com.eu.habbo.messages.incoming.Incoming;
 import com.eu.habbo.messages.incoming.MessageHandler;
-import com.eu.habbo.messages.incoming.floorplaneditor.FloorPlanEditorSaveEvent;
 import com.eu.habbo.messages.outgoing.generic.alerts.BubbleAlertComposer;
 import com.eu.habbo.messages.outgoing.generic.alerts.BubbleAlertKeys;
 import com.eu.habbo.messages.outgoing.generic.alerts.GenericAlertComposer;
@@ -18,7 +17,6 @@ import com.eu.habbo.messages.outgoing.rooms.ForwardToRoomComposer;
 
 import java.awt.Rectangle;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.StringJoiner;
@@ -27,7 +25,9 @@ import java.util.StringJoiner;
  * Replaces the stock floor plan save (header 875), which refused any plan that
  * touched a tile under a furni. Here a furni follows its tile when the height
  * changes; when its tile is removed the client's last field decides: true sends
- * it back to its owner's inventory, false leaves it where it stands. Everything
+ * it back to its owner's inventory, false leaves it where it stands. The stock
+ * size limits (hotel.floorplan.max.totalarea and .widthlength) are not applied:
+ * the map is bound by the string a packet carries, 32767 characters. Everything
  * else (permissions, map checks, how the layout is stored and the room reloaded)
  * is the stock handler's.
  */
@@ -75,16 +75,6 @@ public class FloorPlanSaveEvent extends MessageHandler {
 
             if (map.replace("x", "").replace("\r", "").isEmpty()) {
                 errors.add("${notification.floorplan_editor.error.message.effective_height_is_0}");
-            }
-
-            if (map.length() > FloorPlanEditorSaveEvent.MAXIMUM_FLOORPLAN_SIZE) {
-                errors.add("${notification.floorplan_editor.error.message.too_large_area}");
-            }
-
-            if (mapRows.length > FloorPlanEditorSaveEvent.MAXIMUM_FLOORPLAN_WIDTH_LENGTH) {
-                errors.add("${notification.floorplan_editor.error.message.too_large_height}");
-            } else if (Arrays.stream(mapRows).anyMatch(row -> row.length() > FloorPlanEditorSaveEvent.MAXIMUM_FLOORPLAN_WIDTH_LENGTH || row.isEmpty())) {
-                errors.add("${notification.floorplan_editor.error.message.too_large_width}");
             }
 
             if (errors.length() > 0) {
