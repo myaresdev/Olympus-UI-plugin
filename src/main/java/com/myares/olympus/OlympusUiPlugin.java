@@ -36,6 +36,7 @@ import com.eu.habbo.plugin.events.users.UserPublishPictureEvent;
 import com.eu.habbo.plugin.events.users.UserPurchasePictureEvent;
 import com.eu.habbo.plugin.events.users.HabboAddedToRoomEvent;
 import com.eu.habbo.plugin.events.users.UserDisconnectEvent;
+import com.eu.habbo.plugin.events.users.UserEnterRoomEvent;
 import com.eu.habbo.plugin.events.users.UserExitRoomEvent;
 import com.eu.habbo.plugin.events.users.UserGetIPAddressEvent;
 import com.eu.habbo.plugin.events.users.UserIdleEvent;
@@ -192,6 +193,10 @@ import com.myares.olympus.rooms.queue.RequestRoomLoadQueueEvent;
 import com.myares.olympus.rooms.queue.RoomQueue;
 import com.myares.olympus.session.DisconnectReasonComposer;
 import com.myares.olympus.session.DisconnectReasons;
+import com.myares.olympus.session.PrepareLoginEvent;
+import com.myares.olympus.session.StandbyLogin;
+import com.myares.olympus.session.StandbySecureLoginEvent;
+import com.myares.olympus.session.StandbyUsernameEvent;
 import com.myares.olympus.ui.UiHttpServer;
 import com.myares.olympus.wardrobe.SaveWardrobeUnlimitedEvent;
 import com.myares.olympus.websocket.WebSocketServer;
@@ -309,6 +314,14 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         event.habbo.getClient().sendResponse(new WiredEnvironmentComposer());
         NickIcons.onHabboAddedToRoom(event.habbo, event.room);
         BattlePassManager.get().onRoomEntered(event.habbo, event.room.getId());
+    }
+
+    /* A session signed in ahead of the visit is not online: it must not show up in a room either. */
+    @EventHandler
+    public void onUserEnterRoom(UserEnterRoomEvent event) {
+        if (StandbyLogin.isPending(event.habbo)) {
+            event.setCancelled(true);
+        }
     }
 
     /* Fires before the room drops the leaver: the queue admits the next visitor once the slot is really free. */
@@ -681,6 +694,9 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
             PacketOverrides.replaceHandler(packets, CustomBadges.DELETE, CustomBadgeDeleteEvent.class);
             PacketOverrides.replaceHandler(packets, CustomBadges.REQUEST_TEXTS, CustomBadgeTextsRequestEvent.class);
             PacketOverrides.replaceHandler(packets, Credits.RESPONSE, CreditsResponseEvent.class);
+            PacketOverrides.replaceHandler(packets, StandbyLogin.PREPARE_LOGIN, PrepareLoginEvent.class);
+            PacketOverrides.replaceHandler(packets, StandbyLogin.SECURE_LOGIN, StandbySecureLoginEvent.class);
+            PacketOverrides.replaceHandler(packets, StandbyLogin.LOGIN_COUNT, StandbyUsernameEvent.class);
             for (Map.Entry<Integer, Class<? extends MessageHandler>> handler : SnowWarPackets.handlers().entrySet()) {
                 PacketOverrides.replaceHandler(packets, handler.getKey(), handler.getValue());
             }
