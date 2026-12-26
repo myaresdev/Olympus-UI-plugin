@@ -59,6 +59,10 @@ public final class ProfilePrefs {
             return new Prefs(hideOnline, hideProfile, volumeSoundboard, chatMode, chatBubbleWidth, chatScrollSpeed, onlineIndicatorPreference, wiredWhisperDisabled);
         }
 
+        Prefs withSoundboard(int volumeSoundboard) {
+            return new Prefs(hideOnline, hideProfile, volumeSoundboard, chatMode, chatBubbleWidth, chatScrollSpeed, onlineIndicatorPreference, wiredWhisperDisabled);
+        }
+
         Prefs withChat(int chatMode, int chatBubbleWidth, int chatScrollSpeed) {
             return new Prefs(hideOnline, hideProfile, volumeSoundboard, chatMode, chatBubbleWidth, chatScrollSpeed, onlineIndicatorPreference, wiredWhisperDisabled);
         }
@@ -113,7 +117,10 @@ public final class ProfilePrefs {
         habbo.getHabboStats().blockFollowing = blockFollowing;
         habbo.getHabboStats().blockFriendRequests = blockFriendRequests;
 
-        int userId = habbo.getHabboInfo().getId();
+        savePrivacy(habbo.getHabboInfo().getId(), hideOnline, hideProfile);
+    }
+
+    public static void savePrivacy(int userId, boolean hideOnline, boolean hideProfile) {
         try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
              PreparedStatement statement = connection.prepareStatement(
                      "UPDATE `" + TABLE + "` SET hide_online = ?, `" + HIDE_PROFILE + "` = ? WHERE user_id = ? LIMIT 1")) {
@@ -126,6 +133,21 @@ public final class ProfilePrefs {
         }
 
         CACHE.put(userId, of(userId).withPrivacy(hideOnline, hideProfile));
+    }
+
+    public static void saveSoundboardVolume(int userId, int volume) {
+        volume = clamp(volume, 100);
+
+        try (Connection connection = Emulator.getDatabase().getDataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement("UPDATE `" + TABLE + "` SET volume_soundboard = ? WHERE user_id = ? LIMIT 1")) {
+            statement.setInt(1, volume);
+            statement.setInt(2, userId);
+            statement.executeUpdate();
+        } catch (SQLException e) {
+            LOGGER.error("Olympus UI -> could not save the soundboard volume of user " + userId, e);
+        }
+
+        CACHE.put(userId, of(userId).withSoundboard(volume));
     }
 
     public static void saveChatPreferences(int userId, int chatMode, int chatBubbleWidth, int chatScrollSpeed) {

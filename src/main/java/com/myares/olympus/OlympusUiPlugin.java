@@ -171,6 +171,8 @@ import com.myares.olympus.profile.SaveOnlineIndicatorPreferenceEvent;
 import com.myares.olympus.profile.SaveWiredMenuSettingsEvent;
 import com.myares.olympus.profile.UnblockUserEvent;
 import com.myares.olympus.profile.UserBlocks;
+import com.myares.olympus.profile.UserPreferences;
+import com.myares.olympus.profile.UserPreferencesCommand;
 import com.myares.olympus.rarevalues.RareValuesCatalog;
 import com.myares.olympus.rarevalues.RequestRareValuesEvent;
 import com.myares.olympus.rooms.BuildersToolMoveEvent;
@@ -568,6 +570,7 @@ public class OlympusUiPlugin extends HabboPlugin implements EventListener {
         BattlePassManager.get().trackOnlineUsers();
         installPacketHandlers();
         Emulator.getRconServer().addRCONMessage(FurniDelivery.RCON_KEY, GiveFurni.class);
+        Emulator.getRconServer().addRCONMessage(UserPreferences.RCON_KEY, UserPreferencesCommand.class);
         FootprintHook.installInLoadedRooms();
         startWebSocket();
         startUiServer();
